@@ -24,7 +24,6 @@ import java.util.StringJoiner;
  *
  * @author Asial Jim
  */
-@Component
 @SuppressWarnings("NullableProblems")
 public final class Cache4jKeyGenerator implements KeyGenerator {
 

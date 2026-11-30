@@ -6,6 +6,7 @@ import com.asialjim.cache4j.Cache4jKeyVersion;
 import com.asialjim.cache4j.Cache4jKeyVersionDetector;
 import com.asialjim.cache4j.HotKeyStatus;
 import com.asialjim.cache4j.Lookup;
+import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 
 import java.util.LinkedHashMap;
@@ -64,7 +65,7 @@ import java.util.function.Supplier;
  * @param <V> 值类型
  * @author Asial Jim
  */
-public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLocalCache4j<V> {
+public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLocalCache4j<V> implements DynamicLocalCache4j<V> {
 
     /**
      * 中央热 key 探测器；{@code null} 等价于 {@code coordination=LOCAL}（不上报、不查裁决）。
@@ -99,9 +100,6 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      */
     private final Map<String, BoundedMap4j<String, AtomicLong>> pendingDelta = new ConcurrentHashMap<>();
 
-    /**
-     * 上报信号量：下一次允许上报的时刻（毫秒）。
-     */
     /**
      * 本地降热扫描的时间信号量：容量无关，每 namespace 一个到期时刻。
      *
@@ -316,16 +314,6 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
         return false;
     }
 
-    /**
-     * 该 key 当前是否热（<strong>不</strong>记频次）。
-     *
-     * <p>与 {@link #access} 的区别：`access` 有副作用（记一次访问），本方法纯查询。
-     * 上层判断"要不要走本地"时用 {@code access}；只想"看一眼状态"时用本方法。</p>
-     *
-     * @param key      逻辑 key
-     * @param strategy 缓存策略
-     * @return 是否热
-     */
     /**
      * 查询 key 当前是否被当作热点。
      *

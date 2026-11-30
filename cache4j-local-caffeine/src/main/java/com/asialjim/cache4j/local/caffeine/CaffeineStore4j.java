@@ -186,37 +186,28 @@ final class CaffeineStore4j<V> {
     }
 
     private long ttlNanos(Stored<V> stored) {
-        if (!stored.negative()) {
-            return localTtlNanos();
-        }
-        long centralNull = centralNullTtlNanos();
-        if (centralNull <= 0L) {
-            // 中央不缓存空值：本地也不留负副本（给一个极短寿命，下次读就会失效）
-            return TimeUnit.MILLISECONDS.toNanos(1L);
-        }
-        int divisor = Math.max(1, intOf(strategy.localNullTtlDivisor(), 10));
-        long derived = centralNull / divisor;
-        long local = localTtlNanos();
-        return local > 0L ? Math.min(derived, local) : derived;
-    }
-
-    private long localTtlNanos() {
-        long amount = Math.max(0L, longOf(strategy.localTtl(), 0L));
-        if (amount <= 0L) {
-            // 未配置 TTL 时不设过期（由容量淘汰兜底）
+        // TTL 的统一计算在 CacheStrategy 里（localTtlMillis / localNullTtlMillis），
+        // 这里只做"毫秒 → 纳秒"的转换。两处各算一套，迟早会在边界上分叉。
+        long millis = stored.negative()
+                ? strategy.localNullTtlMillis()
+                : strategy.localTtlMillis();
+        if (millis == Long.MAX_VALUE) {
+            // 不设过期：由容量淘汰兜底
             return Long.MAX_VALUE;
         }
-        return toNanos(amount);
-    }
-
-    private long centralNullTtlNanos() {
-        long amount = Math.max(0L, longOf(strategy.centralNullTtl(), 0L));
-        if (amount <= 0L) {
-            return 0L;
+        if (millis <= 0L) {
+            // 中央不缓存空值 → 本地也不留负副本，给一个极短寿命让它下次读就失效
+            return TimeUnit.MILLISECONDS.toNanos(1L);
         }
-        return toNanos(amount);
+        return TimeUnit.MILLISECONDS.toNanos(millis);
     }
 
+    /**
+     * 从 key 上取版本号；没有版本供应器时按 0 处理。
+     *
+     * @param key 缓存键
+     * @return 版本
+     */
     private static long versionOf(Cache4jKey key) {
         Supplier<Long> supplier = key.versionSupplier();
         if (supplier == null) {
@@ -224,16 +215,6 @@ final class CaffeineStore4j<V> {
         }
         Long version = supplier.get();
         return version == null ? 0L : version;
-    }
-
-    /**
-     * 秒 → 纳秒。
-     *
-     * <p>{@code CacheStrategy} 的所有时长字段一律是秒，不再携带时间单位；
-     * 面向运维的单位选择由 {@code CacheStrategyAdministrator} 换算后落库。</p>
-     */
-    private static long toNanos(long seconds) {
-        return seconds * 1_000_000_000L;
     }
 
     private static long longOf(Supplier<Long> supplier, long fallback) {

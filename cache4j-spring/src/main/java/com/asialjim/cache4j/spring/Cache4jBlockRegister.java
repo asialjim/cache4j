@@ -38,7 +38,6 @@ import java.util.Set;
  *
  * @author Asial Jim
  */
-@ComponentScan
 @RequiredArgsConstructor
 public class Cache4jBlockRegister implements ImportBeanDefinitionRegistrar {
 

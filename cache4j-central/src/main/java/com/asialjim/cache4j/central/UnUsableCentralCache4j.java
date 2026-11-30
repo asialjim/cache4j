@@ -1,0 +1,68 @@
+package com.asialjim.cache4j.central;
+
+import com.asialjim.cache4j.Cache4jKey;
+import com.asialjim.cache4j.Lookup;
+import com.asialjim.cache4j.level.CentralCache4j;
+import com.asialjim.cache4j.strategy.CacheStrategy;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * "没有中央缓存"的占位实现。
+ *
+ * <p>纯本地缓存是<strong>合法部署形态</strong>（单机服务、离线环境、只做进程内加速），
+ * 此时装配链不该到处判空——给它一个什么都不做的实现，读一律 {@code Miss}、
+ * 写与删一律忽略。</p>
+ *
+ * <h2>为什么日志在构造时打一次，而不是每次操作都打</h2>
+ * <p>每个操作都 {@code warn} 的话，一个 QPS 上千的服务会在几秒内把日志刷爆，
+ * 而信息量只有一句话。构造时打一次 {@code warn} 说明"当前是纯本地模式"，
+ * 之后的每次调用走 {@code debug}——需要细节时开 debug 就有，不需要时零噪音。</p>
+ *
+ * @param <V> 值类型
+ * @author Asial Jim
+ */
+@Slf4j
+public class UnUsableCentralCache4j<V> extends AbstractCentralCache4j<V> {
+
+    private final CacheStrategy strategy;
+
+    /**
+     * @return 供装配链使用的 Provider
+     */
+    public static CentralCache4j.Provider provider() {
+        return UnUsableCentralCache4j::new;
+    }
+
+    public UnUsableCentralCache4j(CacheStrategy strategy) {
+        this.strategy = strategy;
+        log.warn("[{}]-{}-{}", "中央缓存", "装配",
+                "未提供中央缓存，namespace=" + (strategy == null ? "?" : strategy.namespace())
+                        + " 将以纯本地模式运行");
+    }
+
+    @Override
+    protected Lookup<V> readRaw(Cache4jKey key, CacheStrategy strategy) {
+        log.debug("[{}]-{}-{}", "中央缓存", "读RAW", "未提供中央缓存，返回 Miss");
+        return Lookup.miss();
+    }
+
+    @Override
+    protected void writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
+        log.debug("[{}]-{}-{}", "中央缓存", "写RAW", "未提供中央缓存，忽略");
+    }
+
+    @Override
+    protected void deleteRaw(Cache4jKey key, CacheStrategy strategy) {
+        log.debug("[{}]-{}-{}", "中央缓存", "删RAW", "未提供中央缓存，忽略");
+    }
+
+    @Override
+    protected void deleteNamespace(String namespace, CacheStrategy strategy) {
+        log.debug("[{}]-{}-{}", "中央缓存", "清理缓存块", "未提供中央缓存，忽略");
+    }
+
+    @Override
+    public CacheStrategy getCacheStrategy() {
+        return this.strategy;
+    }
+}

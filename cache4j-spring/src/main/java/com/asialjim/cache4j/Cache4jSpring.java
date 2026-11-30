@@ -1,6 +1,23 @@
 package com.asialjim.cache4j;
 
+import com.asialjim.cache4j.central.UnUsableCentralCache4j;
+import com.asialjim.cache4j.central.UnUsableCentralHotKeyDetector4j;
+import com.asialjim.cache4j.central.UnUsableCentralKeyVersionDetector4j;
+import com.asialjim.cache4j.key.StringKeyEncoder;
+import com.asialjim.cache4j.level.CentralCache4j;
+import com.asialjim.cache4j.level.DynamicLocalCache4j;
+import com.asialjim.cache4j.level.StaticLocalCache4j;
+import com.asialjim.cache4j.local.DefaultDynamicLocalCache4j;
+import com.asialjim.cache4j.local.DefaultStaticLocalCache4j;
 import com.asialjim.cache4j.spring.Cache4jBlockRegister;
+import com.asialjim.cache4j.spring.Cache4jCacheManager;
+import com.asialjim.cache4j.spring.Cache4jKeyGenerator;
+import com.asialjim.cache4j.strategy.*;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.interceptor.KeyGenerator;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -41,7 +58,104 @@ import org.springframework.context.annotation.Import;
  *
  * @author Asial Jim
  */
+@Slf4j
 @Configuration
 @ComponentScan
+@Import(Cache4jBlockRegister.class)
 public class Cache4jSpring {
+
+    @Bean
+    public CacheStrategyReader cacheStrategyReader(
+            ObjectProvider<CacheStrategyDataSource> dataSourceProvider,
+            ObjectProvider<StaticLocalCache4j.Provider> staticLocalCacheProviderProvider,
+            ObjectProvider<DynamicLocalCache4j.Provider> dynamicLocalCacheProviderProvider,
+            ObjectProvider<CentralCache4j.Provider> centralCacheProviderProvider,
+            ObjectProvider<Cache4jKeyVersionDetector> keyVersionDetectorProvider,
+            ObjectProvider<Cache4jHotKeyDetector> hotKeyDetectorProvider
+    ) {
+        Providers providers = resolveProviders(
+                staticLocalCacheProviderProvider,
+                dynamicLocalCacheProviderProvider,
+                centralCacheProviderProvider,
+                keyVersionDetectorProvider,
+                hotKeyDetectorProvider
+        );
+
+        return new CacheStrategyReader(
+                dataSourceProvider.getIfAvailable(CacheStrategyDataSource.Default.DATA_SOURCE_SUPPLIER),
+                providers.staticProvider(),
+                providers.dynamicProvider(),
+                providers.centralProvider());
+    }
+
+    @Bean
+    public CacheManager cacheManager(
+            CacheStrategyReader cacheStrategyReader,
+            ObjectProvider<KeyEncoder> keyEncoderProvider,
+            ObjectProvider<StaticLocalCache4j.Provider> staticLocalCacheProviderProvider,
+            ObjectProvider<DynamicLocalCache4j.Provider> dynamicLocalCacheProviderProvider,
+            ObjectProvider<CentralCache4j.Provider> centralCacheProviderProvider,
+            ObjectProvider<Cache4jKeyVersionDetector> keyVersionDetectorProvider,
+            ObjectProvider<Cache4jHotKeyDetector> hotKeyDetectorProvider
+    ) {
+        Providers providers = resolveProviders(
+                staticLocalCacheProviderProvider,
+                dynamicLocalCacheProviderProvider,
+                centralCacheProviderProvider,
+                keyVersionDetectorProvider,
+                hotKeyDetectorProvider
+        );
+
+        return new Cache4jCacheManager(
+                // StringKeyEncoder 是无状态单例，用它而不是每次 new 一个
+                keyEncoderProvider.getIfAvailable(() -> StringKeyEncoder.INSTANCE),
+                cacheStrategyReader,
+                providers.staticProvider(),
+                providers.dynamicProvider(),
+                providers.centralProvider());
+    }
+
+    @Bean
+    public KeyGenerator keyGenerator() {
+        return new Cache4jKeyGenerator();
+    }
+
+
+    /**
+     * 三个 Provider 的默认降级链，收在一处。
+     *
+     * <p>之前 {@code cacheStrategyReader} 与 {@code cacheManager} 各自抄了一遍同样的五行
+     * {@code getIfAvailable}，改一处漏一处几乎是必然。收拢之后，"没有用户实现时用什么"
+     * 只有一个答案。</p>
+     *
+     * <p>两个 {@code @Bean} 方法各自调用一次是<strong>有意</strong>的：
+     * {@code CacheStrategyReader} 里的自举缓存与业务缓存本就该用不同实例，
+     * 而这里返回的都是无状态工厂，重复解析没有副作用。</p>
+     */
+    private Providers resolveProviders(
+            ObjectProvider<StaticLocalCache4j.Provider> staticLocalCacheProviderProvider,
+            ObjectProvider<DynamicLocalCache4j.Provider> dynamicLocalCacheProviderProvider,
+            ObjectProvider<CentralCache4j.Provider> centralCacheProviderProvider,
+            ObjectProvider<Cache4jKeyVersionDetector> keyVersionDetectorProvider,
+            ObjectProvider<Cache4jHotKeyDetector> hotKeyDetectorProvider
+    ) {
+        Cache4jHotKeyDetector hotKeyDetector = hotKeyDetectorProvider.getIfAvailable(UnUsableCentralHotKeyDetector4j::new);
+        Cache4jKeyVersionDetector keyVersionDetector = keyVersionDetectorProvider.getIfAvailable(UnUsableCentralKeyVersionDetector4j::new);
+        StaticLocalCache4j.Provider staticProvider = staticLocalCacheProviderProvider.getIfAvailable(() -> DefaultStaticLocalCache4j.provider(keyVersionDetector));
+        DynamicLocalCache4j.Provider dynamicProvider = dynamicLocalCacheProviderProvider.getIfAvailable(() -> DefaultDynamicLocalCache4j.provider(keyVersionDetector, hotKeyDetector));
+        CentralCache4j.Provider centralProvider = centralCacheProviderProvider.getIfAvailable(UnUsableCentralCache4j::provider);
+        return new Providers(staticProvider, dynamicProvider, centralProvider);
+    }
+
+    /**
+     * 三个缓存工厂的解析结果。
+     *
+     * @param staticProvider  静态本地缓存工厂
+     * @param dynamicProvider 动态本地缓存工厂
+     * @param centralProvider 中央缓存工厂
+     */
+    private record Providers(StaticLocalCache4j.Provider staticProvider,
+                             DynamicLocalCache4j.Provider dynamicProvider,
+                             CentralCache4j.Provider centralProvider) {
+    }
 }

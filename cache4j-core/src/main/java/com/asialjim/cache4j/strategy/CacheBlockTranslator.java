@@ -11,18 +11,26 @@ import lombok.NoArgsConstructor;
 public class CacheBlockTranslator {
     public static final CacheBlockTranslator INSTANCE = new CacheBlockTranslator();
 
+    public CacheStrategyProperty translate(String namespace) {
+        return translate(namespace, namespace + "默认策略", LocalStrategy.DYNAMIC.name());
+    }
+
     /**
      * 将缓存块翻译为缓存策略
      */
     public CacheStrategyProperty translate(CacheBlock cacheBlock) {
+        return translate(cacheBlock.getNamespace(), cacheBlock.getDescription(), cacheBlock.getLocalStrategy().name());
+    }
+
+    public CacheStrategyProperty translate(String namespace, String desc, String localStrategy) {
         CacheStrategyProperty object = new CacheStrategyProperty();
         // 本翻译器产出的所有时长字段一律是「秒」——CacheStrategy 与 CacheStrategyProperty
         // 都不再携带时间单位，运维侧的单位选择（5 分钟 / 2 小时）留待
         // CacheStrategyAdministrator 换算成秒后落到这里。
-        object.setNamespace(cacheBlock.getNamespace());
-        object.setDescription(cacheBlock.getDescription());
+        object.setNamespace(namespace);
+        object.setDescription(desc);
         object.setVersion(0);
-        object.setLocalStrategy(cacheBlock.getLocalStrategy().name());
+        object.setLocalStrategy(localStrategy);
         // ================= 本地容量 =================
         /*
          * 本地容量 10000 条。
@@ -232,5 +240,6 @@ public class CacheBlockTranslator {
         // 明确不缓存"永不过期"的条目：没有 TTL 兜底，一旦版本机制失效就是永久脏数据
         object.setAllowNoExpiry(false);
         return object;
+
     }
 }

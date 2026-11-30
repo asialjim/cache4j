@@ -44,7 +44,6 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * @author Asial Jim
  */
-@Component
 public final class Cache4jCacheManager implements CacheManager {
     private final Map<String, Cache> caches = new ConcurrentHashMap<>();
 
@@ -55,14 +54,14 @@ public final class Cache4jCacheManager implements CacheManager {
     private final CentralCache4j.Provider centralCache4jProvider;
 
     public Cache4jCacheManager(
-            ObjectProvider<KeyEncoder> keyEncoder,
+            KeyEncoder keyEncoder,
             CacheStrategyReader cacheStrategyReader,
             StaticLocalCache4j.Provider staticLocalCacheProvider,
             DynamicLocalCache4j.Provider dynamicLocalCacheProvider,
             CentralCache4j.Provider centralCache4jProvider
     ) {
         this.cacheStrategyReader = cacheStrategyReader;
-        this.keyEncoder = keyEncoder.getIfAvailable(() -> StringKeyEncoder.INSTANCE);
+        this.keyEncoder = keyEncoder;
         this.staticLocalCacheProvider = staticLocalCacheProvider;
         this.dynamicLocalCacheProvider = dynamicLocalCacheProvider;
         this.centralCache4jProvider = centralCache4jProvider;

@@ -22,6 +22,12 @@
             <artifactId>cache4j-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-local</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <!-- 只依赖 spring-context：@Cacheable / @CacheEvict / CacheManager / Cache 都在这里。
              刻意不引 spring-boot、不引任何 Redis 客户端缓存实现——本模块只做 @Cache* 桥接。 -->
         <!--suppress VulnerableLibrariesLocal -->
@@ -34,6 +40,12 @@
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-central</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+            <scope>compile</scope>
         </dependency>
     </dependencies>
 
