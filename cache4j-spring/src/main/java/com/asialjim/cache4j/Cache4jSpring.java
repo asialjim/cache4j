@@ -18,10 +18,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.KeyGenerator;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.*;
 
 /**
  * cache4j 的 Spring 集成入口。
@@ -91,6 +88,7 @@ public class Cache4jSpring {
     }
 
     @Bean
+    @Primary
     public CacheManager cacheManager(
             CacheStrategyReader cacheStrategyReader,
             ObjectProvider<KeyEncoder> keyEncoderProvider,

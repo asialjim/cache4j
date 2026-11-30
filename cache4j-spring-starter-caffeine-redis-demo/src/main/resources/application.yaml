@@ -22,9 +22,6 @@ spring:
       # 首次启动自动建表；表已存在时不会重复执行（用 IF NOT EXISTS）
       mode: always
       schema-locations: classpath:db/schema.sql
-  cache:
-    # 我们提供自己的 CacheManager，关掉 Boot 的默认装配
-    type: none
 
 logging:
   level:

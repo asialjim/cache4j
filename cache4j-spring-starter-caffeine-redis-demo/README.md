@@ -129,6 +129,22 @@ Unmapped target property: "sketchDepth".
 | `web/WebController` | 演示接口，返回耗时与回源次数 |
 | `db/schema.sql` | 建表脚本（首次启动自动执行） |
 
+## 日志格式
+
+`logback-spring.xml` 把 pattern 收成了 `%level %msg%n`——只留级别和内容，去掉了时间戳、PID、应用名、线程名和 logger 全限定名。演示项目里这些信息把真正要看的内容挤到了行尾。
+
+```text
+INFO Tomcat initialized with port 8080 (http)
+DEBUG [SpringRedis]-装配-RedisClient4j 已就绪
+DEBUG ==>  Preparing: SELECT * FROM `cache_strategy` WHERE `namespace` = ?
+```
+
+级别仍由 `application.yaml` 的 `logging.level.*` 控制，两处不冲突：Boot 在环境就绪后应用级别，`logback-spring.xml` 只管格式。
+
+**一个坑**：父 pom 为测试提供了 `slf4j-jdk14`（`provided`），而 Boot 的 `repackage` 会把 provided 一起打进 `BOOT-INF/lib`。于是运行期同时存在 logback 和 JDK14 两个 SLF4J provider，SLF4J 会在日志系统初始化**之前**先往 stderr 打几句 `SLF4J(W): Class path contains multiple SLF4J providers.`——那几行没有级别前缀，正好破坏格式。已在 `spring-boot-maven-plugin` 的 `excludes` 里排除。
+
+想连两个 banner（Spring Boot、MyBatis-Flex）一起去掉，加 `spring.main.banner-mode: off`。它们走 `System.out` 而不是日志，不受 pattern 影响。
+
 ## 两处容易踩的地方
 
 **① 策略名必须来自 `DemoCacheBlock`**

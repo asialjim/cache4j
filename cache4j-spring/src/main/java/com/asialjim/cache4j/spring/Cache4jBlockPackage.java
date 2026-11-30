@@ -6,6 +6,8 @@ import com.asialjim.cache4j.strategy.CacheStrategyProperty;
 import com.asialjim.cache4j.strategy.CacheStrategyReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.util.ClassUtils;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -39,9 +41,17 @@ public class Cache4jBlockPackage {
      */
     private final CacheStrategyReader cacheStrategyReader;
 
-    public Cache4jBlockPackage(Set<String> packages, CacheStrategyReader cacheStrategyReader) {
+    /**
+     * 容器引用；用于在注册器拿不到标记时按注解反查。
+     */
+    private final ListableBeanFactory beanFactory;
+
+    public Cache4jBlockPackage(Set<String> packages,
+                               CacheStrategyReader cacheStrategyReader,
+                               ListableBeanFactory beanFactory) {
         this.packages = packages == null ? Set.of() : new LinkedHashSet<>(packages);
         this.cacheStrategyReader = cacheStrategyReader;
+        this.beanFactory = beanFactory;
     }
 
     /**
@@ -52,10 +62,14 @@ public class Cache4jBlockPackage {
      */
     @SuppressWarnings("unused")
     public void init() {
-        if (packages.isEmpty()) {
+        Set<String> targets = resolvePackages();
+        if (targets.isEmpty()) {
+            // 正常情形之一：本模块只用了 CacheManager，不扫描声明
+            log.debug("[{}]-{}-{}", "缓存块声明注册", "包收集",
+                    "容器内未发现 @Cache4jNamespacePackage 标记，跳过");
             return;
         }
-        List<CacheStrategyProperty> decls = cacheStrategyDecls();
+        List<CacheStrategyProperty> decls = cacheStrategyDecls(targets);
         int registered = 0;
         for (CacheStrategyProperty property : decls) {
             try {
@@ -65,12 +79,48 @@ public class Cache4jBlockPackage {
                 log.warn("[{}]-{}-{}", "缓存块声明注册", "注册声明", "namespace=" + property.getNamespace() + " 注册失败：" + e);
             }
         }
-        log.debug("[{}]-{}-{}", "缓存块声明注册", "扫描完成", "packages=" + packages + " 扫到类型=" + decls.size() + " 条声明");
+        log.debug("[{}]-{}-{}", "缓存块声明注册", "扫描完成", "packages=" + targets + " 扫到类型=" + decls.size() + " 条声明");
     }
 
-    private List<CacheStrategyProperty> cacheStrategyDecls() {
+    /**
+     * 确定要扫描的包。
+     *
+     * <p>优先用注册器给的：那是用户在自己类上直接 {@code @Import(Cache4jBlockRegister.class)}
+     * 时读到的，最直接也最准确。</p>
+     *
+     * <p>给的是空集时（走 {@code @EnableCache4j} 或 {@code @Import(Cache4jSpring.class)} 的常见情形），
+     * 到容器里按注解反查。这个时机能查到，是因为本方法在 <b>bean 初始化阶段</b>执行，
+     * 此时用户配置类早已注册完毕；而注册器执行时容器里还没这些东西。</p>
+     */
+    private Set<String> resolvePackages() {
+        if (!packages.isEmpty()) {
+            return packages;
+        }
+        if (beanFactory == null) {
+            return Set.of();
+        }
+        Set<String> found = new LinkedHashSet<>();
+        for (String beanName : beanFactory.getBeanNamesForAnnotation(Cache4jNamespacePackage.class)) {
+            Class<?> beanType = beanFactory.getType(beanName);
+            if (beanType == null) {
+                continue;
+            }
+            // @Configuration 默认走 CGLIB 增强，而 getType 在 bean 已实例化后返回的是增强子类，
+            // 注解并不在子类上——不剥掉就会"明明找到了 bean 却读不到注解"。
+            Class<?> type = ClassUtils.getUserClass(beanType);
+            Cache4jNamespacePackage declared = Cache4jNamespacePackages.find(
+                    type.getAnnotation(Cache4jNamespacePackage.class), 0);
+            if (declared == null) {
+                continue;
+            }
+            Cache4jNamespacePackages.add(declared, type, found);
+        }
+        return found;
+    }
+
+    private List<CacheStrategyProperty> cacheStrategyDecls(Set<String> targets) {
         List<CacheStrategyProperty> list = new ArrayList<>();
-        List<Class<? extends CacheBlock>> scanned = CacheBlockScanner.scan(packages);
+        List<Class<? extends CacheBlock>> scanned = CacheBlockScanner.scan(targets);
         for (Class<? extends CacheBlock> type : scanned) {
             if (!type.isEnum()) {
                 // 扫描器已过滤，这里再挡一层：本体系只认枚举，普通类无法枚举出完整声明

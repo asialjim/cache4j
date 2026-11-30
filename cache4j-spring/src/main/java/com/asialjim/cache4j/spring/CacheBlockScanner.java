@@ -72,7 +72,7 @@ public final class CacheBlockScanner {
             //noinspection unchecked
             found.add((Class<? extends CacheBlock>) type);
         }
-        log.debug("[cache-block]-scan-found count={} packages={}", found.size(), List.of(basePackages));
+        log.debug("[{}]-{}-发现数量：{},结果：{}","缓存块扫描器","扫描",found.size(), List.of(basePackages));
         return found;
     }
 
@@ -86,7 +86,7 @@ public final class CacheBlockScanner {
             return Class.forName(className, false, CacheBlockScanner.class.getClassLoader());
         } catch (ClassNotFoundException | LinkageError e) {
             // 扫到了但加载不了：多半是可选依赖缺失。跳过比让整个启动失败合理。
-            log.warn("[cache-block]-class-load-failed class={} reason={}", className, e.toString());
+            log.warn("[{}]-{}-加载类：{},失败，原因：{}","缓存块扫描器","扫描",className, e.toString());
             return null;
         }
     }
