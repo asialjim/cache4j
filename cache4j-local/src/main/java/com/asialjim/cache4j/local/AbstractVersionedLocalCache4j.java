@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.local;
 
 import com.asialjim.cache4j.Cache4jKeyVersion;
@@ -6,11 +22,34 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.RequiredArgsConstructor;
 
 import java.util.*;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 @RequiredArgsConstructor
+/**
+ * 带版本对账的本地缓存骨架。
+ *
+ * <p>本地副本最大的风险不是过期，而是<b>别人已经改了、而我还以为自己是新的</b>。
+ * 版本机制就是用来发现这件事的：每条副本记住写入时的版本，读取时与中央的当前版本比对，
+ * 不一致就丢弃重取。</p>
+ *
+ * <h2>为什么批量对账而不是逐条校验</h2>
+ * <p>逐条校验意味着每次读都要问一次中央，本地缓存等于白做。这里按 namespace 维护
+ * 时间信号量：到点后的<b>那一次</b>访问由当前线程把本地已知的全部 key 版本批量取回，
+ * 一次性核对完毕；中间的所有读都不产生额外的中央往返。</p>
+ *
+ * <p>首次访问只设点、不做 I/O——冷启动的第一个请求不该为了对账再打一次中央。
+ * 代价是第一次对账延后一个周期，换来的是启动风暴时没有额外的读放大。</p>
+ *
+ * <h2>版本表是有界的</h2>
+ * <p>版本表随 key 数量增长，所以按策略的容量上限做了收缩。条目被挤掉时版本回落 0，
+ * 下次读会被判成「版本变了」而回源一次——这是保守方向的偏差，不会导致读到旧值。</p>
+ */
 public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocalCache4j<V> {
     // size 最大与进程的缓存块数量一致
     private final Map<String, Integer> strategyVersionMap = new ConcurrentHashMap<>();
@@ -33,6 +72,11 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
      */
     protected final Cache4jKeyVersionDetector centralCache4jKeyVersionDetector;
 
+    /**
+     * 本类的日志器。
+     */
+    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractVersionedLocalCache4j.class);
+
     @Override
     public final Cache4jKeyVersion keyVersion(String key, CacheStrategy strategy) {
         // 对账
@@ -50,7 +94,10 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
         if (Objects.isNull(versionMap))
             return 0L;
         Long l = versionMap.get(key);
-        return optOrElse(l,0L);
+        Long resolved = optOrElse(l, 0L);
+        LOGGER.debug("[{}]-{}-{}", "版本对账", "读本地版本",
+                "ns=" + strategy.namespace() + " key=" + key + " version=" + resolved);
+        return resolved;
     }
 
     /**
@@ -72,12 +119,15 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
             // 首次只设点，不做 I/O：冷启动的第一个请求不该为了对账再打一次中央。
             // 代价是第一次对账延后一个周期，换来的是"启动风暴"时没有额外的读放大。
             reconcileTimeMap.put(namespace, now + strategy.reconcileTimeIntervalMillis());
+            LOGGER.debug("[{}]-{}-{}", "版本对账", "首次设点",
+                    "ns=" + namespace + " 本周期内不对账");
             return false;
         }
         if (now < next) {
             return false;
         }
         reconcileTimeMap.put(namespace, now + strategy.reconcileTimeIntervalMillis());
+        LOGGER.debug("[{}]-{}-{}", "版本对账", "到期", "ns=" + namespace + " 开始对账");
         return true;
     }
 

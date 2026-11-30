@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.local;
 
 import com.asialjim.cache4j.Cache4jKey;
@@ -10,6 +26,16 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+/**
+ * STATIC 策略的默认本地实现：用一个容量有界的 map 装副本。
+ *
+ * <p>容量取自策略的 {@code localMaxSize}。超限后按访问顺序淘汰最久未用的条目——
+ * 在 STATIC 语义下这是兜底而不是常态：真到了频繁淘汰的地步，说明这个 namespace
+ * 不该用 STATIC，而该换成 DYNAMIC 或干脆放大容量。</p>
+ *
+ * <p>通过 {@link #provider} 暴露工厂，让上层按 namespace 的策略现建实例，
+ * 而不是让本类自己去读策略。</p>
+ */
 public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V> {
     private final CacheStrategy cacheStrategy;
     private final BoundedMap4j<String, LocalEntry<V>> boundedMap4j;

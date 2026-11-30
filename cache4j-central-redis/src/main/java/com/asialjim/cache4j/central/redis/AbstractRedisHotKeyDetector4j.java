@@ -1,7 +1,25 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.central.redis;
 
 import com.asialjim.cache4j.central.AbstractCentralHotKeyDetector4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +46,11 @@ import java.util.function.Supplier;
  */
 public abstract class AbstractRedisHotKeyDetector4j extends AbstractCentralHotKeyDetector4j {
 
+    /**
+     * 本类的日志器。
+     */
+    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractRedisHotKeyDetector4j.class);
+
     private static final RedisKeyLayout4j LAYOUT = RedisKeyLayout4j.INSTANCE;
 
     /**
@@ -37,6 +60,8 @@ public abstract class AbstractRedisHotKeyDetector4j extends AbstractCentralHotKe
 
     @Override
     protected void accumulate(Map<String, Long> batch, CacheStrategy strategy) {
+        LOGGER.debug("[{}]-{}-{}", "Redis热度探测器", "上报热度",
+                "ns=" + strategy.namespace() + " key数=" + (batch == null ? 0 : batch.size()));
         if (batch == null || batch.isEmpty()) {
             return;
         }
@@ -46,6 +71,8 @@ public abstract class AbstractRedisHotKeyDetector4j extends AbstractCentralHotKe
 
     @Override
     protected Map<String, Long> readCounts(Set<String> keys, CacheStrategy strategy) {
+        LOGGER.debug("[{}]-{}-{}", "Redis热度探测器", "批量读热度",
+                "ns=" + strategy.namespace() + " key数=" + (keys == null ? 0 : keys.size()));
         if (keys == null || keys.isEmpty()) {
             return Map.of();
         }

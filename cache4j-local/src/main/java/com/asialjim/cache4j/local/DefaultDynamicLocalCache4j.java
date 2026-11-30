@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.local;
 
 import com.asialjim.cache4j.Cache4jHotKeyDetector;
@@ -11,6 +27,17 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+/**
+ * DYNAMIC 策略的默认本地实现：只有热 key 才占本地空间。
+ *
+ * <p>与 {@link DefaultStaticLocalCache4j} 的差别在于"谁有资格进本地"：
+ * STATIC 读到就存，DYNAMIC 要等热度判定通过才存。判断依据来自
+ * {@link AbstractDynamicLocalCache4j} 的滑动窗口与本地草图，配合中央热度探测器校准。</p>
+ *
+ * <h2>为什么它需要两个探测器</h2>
+ * <p>版本探测器决定"手里的副本还新不新鲜"，热度探测器决定"这个 key 配不配占本地"。
+ * 两者职责不重叠，缺任何一个 DYNAMIC 都跑不起来。</p>
+ */
 public final class DefaultDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<V> {
     private final CacheStrategy cacheStrategy;
     private final BoundedMap4j<String, LocalEntry<V>> boundedMap4j;

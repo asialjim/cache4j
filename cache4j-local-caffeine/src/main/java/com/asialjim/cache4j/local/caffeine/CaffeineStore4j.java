@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.local.caffeine;
 
 import com.asialjim.cache4j.Cache4jKey;
@@ -6,6 +22,8 @@ import com.asialjim.cache4j.local.BoundedMap4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.RemovalCause;
 import org.jspecify.annotations.NonNull;
@@ -41,6 +59,14 @@ import java.util.function.Supplier;
  * @author Asial Jim
  */
 final class CaffeineStore4j<V> {
+
+    /**
+     * 本类的日志器。
+     *
+     * <p>读路径不在这里打日志：上层 {@code CaffeineStaticLocalCache4j} 已经在
+     * 每次读之后记了命中/未命中，同一件事记两遍只会让日志翻倍。</p>
+     */
+    private static final Logger LOGGER = LoggerFactory.getLogger(CaffeineStore4j.class);
 
     /**
      * 存进去的条目：{@code value == null} 表示"确认不存在"的负副本。
@@ -164,6 +190,8 @@ final class CaffeineStore4j<V> {
      */
     void delete(String logicalKey) {
         String local = localKeys.remove(logicalKey);
+        LOGGER.debug("[{}]-{}-{}", "Caffeine存储", "删除",
+                "logicalKey=" + logicalKey + (local == null ? "（映射表无记录，跳过）" : " localKey=" + local));
         // 即便映射表被 LRU 挤掉，也尝试用"当前已知版本"拼一次——尽力而为，多删一次无害
         if (local != null) {
             cache.invalidate(local);
@@ -174,8 +202,10 @@ final class CaffeineStore4j<V> {
      * 清空存储与映射。
      */
     void clear() {
+        long before = cache.estimatedSize();
         cache.invalidateAll();
         localKeys.clear();
+        LOGGER.debug("[{}]-{}-{}", "Caffeine存储", "清空", "清掉条目数≈" + before);
     }
 
     /**

@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.local;
 
 import com.asialjim.cache4j.Cache4jHotKeyDetector;
@@ -13,6 +29,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -77,6 +96,14 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     /**
      * 热 key 集合：容量 = {@code maxHotKeys}，LRU（访问刷新，被挤出的是最久没访问的热 key）。
      */
+    /**
+     * 本类的日志器。
+     *
+     * <p>只在<b>状态切换</b>处打（升热 / 降热），不在每次读上打：
+     * 热点判定本身是高频路径，逐次记录会把日志淹掉。</p>
+     */
+    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractDynamicLocalCache4j.class);
+
     private final Map<String, BoundedSet4j<String>> hotKeys = new ConcurrentHashMap<>();
 
     /**
@@ -336,6 +363,8 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      * @param strategy 缓存策略
      */
     protected final void whenCooled(String key, CacheStrategy strategy) {
+        LOGGER.debug("[{}]-{}-{}", "热key判定", "降热",
+                "ns=" + strategy.namespace() + " key=" + key + " 冷却=" + cooldownMillis(strategy) + "ms");
         hotSet(strategy).remove(key);
         windows(strategy).remove(key);
         pendingDelta(strategy).remove(key);
@@ -425,6 +454,8 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     }
 
     private void promote(String key, CacheStrategy strategy, long count, long now) {
+        LOGGER.debug("[{}]-{}-{}", "热key判定", "升热",
+                "ns=" + strategy.namespace() + " key=" + key + " 计数=" + count);
         hotSet(strategy).add(key);              // 容量满时 LRU 挤掉最久没访问的热 key
         cooldowns(strategy).remove(key);        // 升热后清冷却，避免刚升上就又被冷却挡住
         // 记录起点：陈旧判定需要一个基准时刻，否则"从未被中央表态过"的 key

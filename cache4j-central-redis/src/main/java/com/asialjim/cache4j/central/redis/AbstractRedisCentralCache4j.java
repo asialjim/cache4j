@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.central.redis;
 
 import com.asialjim.cache4j.Cache4jKey;
@@ -5,7 +21,6 @@ import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.central.AbstractCentralCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,9 +40,16 @@ import org.slf4j.LoggerFactory;
  * @param <V> 值类型
  * @author Asial Jim
  */
-@Slf4j
 @RequiredArgsConstructor
 public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCache4j<V> {
+
+    /**
+     * 本类的日志器。
+     *
+     * <p>不复用父类的 {@code log}：那是 {@code private}，父类用它记 failOpen 之类的
+     * 中央层通用事件；这里记的是 Redis 这一侧的具体往返，两者混在一起反而不好筛。</p>
+     */
+    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractRedisCentralCache4j.class);
     private static final RedisKeyLayout4j LAYOUT = RedisKeyLayout4j.INSTANCE;
 
     /**
@@ -43,6 +65,9 @@ public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCach
                 LAYOUT.dataKey(key),
                 LAYOUT.revisionKey(key.namespace()),
                 LAYOUT.revisionField(key));
+        LOGGER.debug("[{}]-{}-{}", "Redis中央缓存", "读RAW",
+                (lookup == null || lookup.isMiss() ? "未命中" : "命中")
+                        + " ns=" + key.namespace() + " key=" + key.localKey());
         return lookup == null ? Lookup.miss() : lookup;
     }
 
@@ -56,6 +81,9 @@ public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCach
         } else {
             client.write(dataKey, value, ttlSeconds, revisionKey, revisionField);
         }
+        LOGGER.debug("[{}]-{}-{}", "Redis中央缓存", "写RAW",
+                (value == null ? "负副本" : "正副本")
+                        + " ns=" + key.namespace() + " key=" + key.localKey() + " ttl=" + ttlSeconds + "s");
     }
 
     @Override
@@ -64,11 +92,15 @@ public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCach
                 LAYOUT.dataKey(key),
                 LAYOUT.revisionKey(key.namespace()),
                 LAYOUT.revisionField(key));
+        LOGGER.debug("[{}]-{}-{}", "Redis中央缓存", "删RAW",
+                "ns=" + key.namespace() + " key=" + key.localKey());
     }
 
     @Override
     protected void deleteNamespace(String namespace, CacheStrategy strategy) {
         // 前缀以冒号结尾，SCAN MATCH prefix* 会命中三类 key，一把全删
         client.clearByPrefix(LAYOUT.dataKeyPrefix(namespace));
+        LOGGER.debug("[{}]-{}-{}", "Redis中央缓存", "清理缓存块",
+                "ns=" + namespace + " prefix=" + LAYOUT.dataKeyPrefix(namespace));
     }
 }

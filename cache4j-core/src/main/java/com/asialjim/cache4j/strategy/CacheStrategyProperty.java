@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.strategy;
 
 import lombok.AllArgsConstructor;
@@ -12,6 +28,23 @@ import java.util.Optional;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+/**
+ * 一份缓存策略的<b>可持久化</b>形态。
+ *
+ * <p>{@link CacheStrategy} 与它的字段一一对应，但类型不同：
+ * 前者字段全是 {@code Supplier}，只在进程内有效；本类是普通 POJO，
+ * 可以落数据库、可以写 Redis、可以跨进程还原。</p>
+ *
+ * <h2>为什么必须有两个形态</h2>
+ * <p>策略会被反复读取（每次判定本地副本是否新鲜都要问一次），用 {@code Supplier}
+ * 是为了让"读到的永远是当前值"而不必层层传参。但同一个对象一旦要跨进程，
+ * {@code Supplier} 就写不出去——写出去也是 lambda 的隐藏类名，重启后无法解析。
+ * 所以持久化走本类，读到之后再 {@link #cacheStrategy()} 转成运行时形态。</p>
+ *
+ * <h2>时长单位</h2>
+ * <p>本类所有时长字段的单位都是<b>秒</b>。这一点由 {@link CacheBlockTranslator} 保证，
+ * 上下游不要再做换算——换算藏进某一层，就没人说得清"配了 60 到底活了多久"。</p>
+ */
 public class CacheStrategyProperty implements Serializable {
     public static final CacheStrategy noneLocalCacheStrategy = noneCacheStrategy().cacheStrategy();
     public static final CacheStrategy selfCacheStrategy = selfCacheStrategy().cacheStrategy();

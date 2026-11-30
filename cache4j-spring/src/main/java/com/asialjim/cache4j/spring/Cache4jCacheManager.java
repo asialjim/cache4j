@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.spring;
 
 import com.asialjim.cache4j.KeyEncoder;
@@ -7,6 +23,7 @@ import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.level.StaticLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import com.asialjim.cache4j.strategy.CacheStrategyReader;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 
@@ -40,6 +57,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * @author Asial Jim
  */
+@Slf4j
 public final class Cache4jCacheManager implements CacheManager {
     private final Map<String, Cache> caches = new ConcurrentHashMap<>();
 
@@ -72,6 +90,7 @@ public final class Cache4jCacheManager implements CacheManager {
 
     private Cache doGetCache(String name) {
         return caches.computeIfAbsent(name, n -> {
+            log.debug("[{}]-{}-{}", "Spring缓存管理器", "获取缓存", "namespace=" + n + "（首次，创建 Cache 实例）");
             CacheStrategy cacheStrategy = this.cacheStrategyReader.namespaceOf(n);
             Cache4jImpl<Object, Object> cache = new Cache4jImpl<>(cacheStrategy, keyEncoder, staticLocalCacheProvider, dynamicLocalCacheProvider, centralCache4jProvider);
             return new Cache4jCache(cache);

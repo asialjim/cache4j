@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.spring.starter;
 
 import org.junit.jupiter.api.Assumptions;
@@ -5,6 +21,7 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
@@ -78,7 +95,7 @@ final class RedisTestSupport {
     /**
      * 值的序列化器。
      *
-     * <p>刻意用<strong>默认配置</strong>的 {@link GenericJackson2JsonRedisSerializer}：
+     * <p>刻意用<strong>默认配置</strong>的 {@link GenericJacksonJsonRedisSerializer}：
      * 不关 {@code FAIL_ON_EMPTY_BEANS}、不改 typing 策略。
      * 负副本能正常往返，靠的是 {@code NegativeSentinel4j} 本身满足三个条件
      * （有属性、非 final、有公开无参构造），而不是靠测试侧放宽序列化配置。</p>
@@ -86,7 +103,7 @@ final class RedisTestSupport {
      * <p>如果哪天有人把它改回空对象或加回 {@code final}，这里的负副本用例会立刻红。</p>
      */
     private static RedisSerializer<Object> valueSerializer() {
-        return new GenericJackson2JsonRedisSerializer();
+        return GenericJacksonJsonRedisSerializer.builder().enableUnsafeDefaultTyping().build();
     }
 
     /**

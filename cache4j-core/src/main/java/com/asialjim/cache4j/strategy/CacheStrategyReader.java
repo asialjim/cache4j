@@ -1,3 +1,19 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j.strategy;
 
 import com.asialjim.cache4j.Cache4j;
@@ -6,10 +22,26 @@ import com.asialjim.cache4j.level.Cache4jImpl;
 import com.asialjim.cache4j.level.CentralCache4j;
 import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.level.StaticLocalCache4j;
+import lombok.extern.slf4j.Slf4j;
 
 /**
- * 缓存策略读取器
+ * 策略的统一读取入口，带自举缓存。
+ *
+ * <p>上层（本地缓存、中央缓存、Spring 管理器）都通过这里拿策略，
+ * 而不是各自去问 {@link CacheStrategyDataSource}。中间加一层缓存的原因很实际：
+ * 判定副本新鲜度、算 TTL、看热点阈值，一次请求里策略会被问到好几次，
+ * 每次都回源等于把数据库放在读路径上。</p>
+ *
+ * <h2>自举缓存存的是属性，不是 CacheStrategy</h2>
+ * <p>这个缓存自身也是一个 cache4j 实例，namespace 是 {@code _stg_}。
+ * 它的值类型必须是 {@link CacheStrategyProperty}——普通 POJO 能安全落中央；
+ * 换成 {@code CacheStrategy}（record + {@code Supplier}）会写出 lambda 类名，
+ * 重启后反序列化失败、failOpen，<b>整个策略缓存失效</b>。</p>
+ *
+ * <p>{@link #namespaceOf} 每次都从属性现算 {@code cacheStrategy()}：
+ * 缓存的是"配置"，不是"由配置生成的对象"。</p>
  */
+@Slf4j
 public class CacheStrategyReader {
     /**
      * 数据源
@@ -51,7 +83,10 @@ public class CacheStrategyReader {
      * @return 策略属性
      */
     public CacheStrategyProperty propertyOf(String namespace) {
-        return this.cacheStrategyCache.get(namespace, () -> this.dataSource.propertyOf(namespace));
+        return this.cacheStrategyCache.get(namespace, () -> {
+            log.debug("[{}]-{}-{}", "策略读取器", "读取策略", "自举缓存未命中，回源数据源 namespace=" + namespace);
+            return this.dataSource.propertyOf(namespace);
+        });
     }
 
 
@@ -59,6 +94,8 @@ public class CacheStrategyReader {
      * 必要情况下，注册缓存侧录到中央缓存
      */
     public void registerIfAbsent(CacheStrategyProperty property) {
+        log.debug("[{}]-{}-{}", "策略读取器", "注册策略", "namespace=" + property.getNamespace()
+                + " localStrategy=" + property.getLocalStrategy());
         this.dataSource.registerIfAbsent(property);
     }
 

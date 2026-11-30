@@ -1,9 +1,37 @@
+/*
+ * Copyright 2014-2026 <a href="mailto:asialjim@qq.com">Asial Jim</a>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.asialjim.cache4j;
 
 import com.asialjim.cache4j.strategy.CacheStrategy;
 
 import java.util.function.Supplier;
 
+/**
+ * 绑定了固定策略的缓存门面。
+ *
+ * <p>{@link Cache4j} 的每次操作都要外部传入 {@code CacheStrategy}，用在单例 bean 里很别扭：
+ * 一个缓存对应一份策略，没必要每次调用都让调用方重复一遍。本接口把这层配对关系固化下来。</p>
+ *
+ * <h2>快照语义</h2>
+ * <p>每个 {@code default} 方法先取一次 {@link CacheStrategy#snapshot()}，再把同一份快照
+ * 贯穿整个操作。这一点很关键：一次读可能跨本地、中央两跳，如果中途策略被改了，
+ * 前后两跳用的就是两套 TTL 与阈值，行为无法解释。带 {@code strategySnapshot} 参数的重载
+ * 就是给需要"自己控制快照边界"的场景准备的。</p>
+ */
 public interface StrategyCache4j<K, V> extends Cache4j<K, V> {
     /**
      * 缓存策略
