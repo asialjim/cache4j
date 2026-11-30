@@ -1,9 +1,7 @@
 package com.asialjim.cache4j.web;
 
-import com.asialjim.cache4j.po.DynamicEntry;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import com.asialjim.cache4j.strategy.CacheStrategyReader;
-import com.asialjim.cache4j.po.NoneEntry;
 import com.asialjim.cache4j.po.StaticEntry;
 import com.asialjim.cache4j.service.DemoService;
 import org.springframework.web.bind.annotation.DeleteMapping;

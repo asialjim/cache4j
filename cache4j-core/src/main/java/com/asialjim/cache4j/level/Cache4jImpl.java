@@ -2,9 +2,9 @@ package com.asialjim.cache4j.level;
 
 import com.asialjim.cache4j.*;
 import com.asialjim.cache4j.strategy.CacheStrategy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -14,6 +14,7 @@ import java.util.function.Supplier;
  * @param <V>
  */
 public final class Cache4jImpl<K, V> implements StrategyCache4j<K, V> {
+    private static final Logger log = LoggerFactory.getLogger(Cache4jImpl.class);
     private final CacheStrategy cacheStrategy;
     private final KeyEncoder keyEncoder;
     private final MixedLocalCache4j<V> localCache4j;
@@ -56,13 +57,17 @@ public final class Cache4jImpl<K, V> implements StrategyCache4j<K, V> {
 
         // 本地存在缓存,直接返回
         // 如果缓存策略不允许空值缓存，但确实本地查询到的缓存为空时，应当相应Lookup.Miss
-        if (!localLookUp.isMiss())
+        if (!localLookUp.isMiss()) {
+            log.debug("[{}]-{}-{}", "缓存门面","读缓存","本地缓存命中");
             return localLookUp;
+        }
+        log.debug("[{}]-{}-{}", "缓存门面","读缓存","本地缓存Miss");
 
         // 中央缓存副本
         Lookup<V> centralLookup = this.centralCache4j.lookup(cacheKey, strategySnapshot);
         // 中央缓存命中
         if (!centralLookup.isMiss()) {
+            log.debug("[{}]-{}-{}", "缓存门面","读缓存","中央缓存命中");
             V value = centralLookup.optional().orElse(null);
             // 如果缓存策略明确不允许缓存空值，则不应存储数据
             this.localCache4j.put(cacheKey, value, strategySnapshot);
@@ -75,7 +80,7 @@ public final class Cache4jImpl<K, V> implements StrategyCache4j<K, V> {
     public void put(K key, V value, CacheStrategy strategySnapshot) {
         Cache4jKey cacheKey = this.key(key, strategySnapshot);
         centralCache4j.put(cacheKey, value, strategySnapshot);
-        this.evictLocal(cacheKey,strategySnapshot);
+        this.evictLocal(cacheKey, strategySnapshot);
     }
 
     @Override

@@ -5,6 +5,8 @@ import com.asialjim.cache4j.Cache4jKeyVersion;
 import com.asialjim.cache4j.Cache4jKeyVersionDetector;
 import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.strategy.CacheStrategy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -24,6 +26,7 @@ import java.util.function.Supplier;
  * @param <V>
  */
 public final class MixedLocalCache4j<V> implements LocalCache4j<V>, Cache4jKeyVersionDetector {
+    private static final Logger log = LoggerFactory.getLogger(MixedLocalCache4j.class);
     private final CacheStrategy cacheStrategy;
     private final NoneLocalCache4j<V> noneLocalCache4j;
     private final StaticLocalCache4j<V> staticLocalCache4j;
@@ -72,6 +75,7 @@ public final class MixedLocalCache4j<V> implements LocalCache4j<V>, Cache4jKeyVe
     @Override
     public Lookup<V> lookup(Cache4jKey key, CacheStrategy strategySnapshot) {
         Lookup<V> lookup = strategyLocalCache(strategySnapshot).lookup(key, strategySnapshot);
+        log.debug("[{}]-{}-{}", "本地缓存门面","读缓存","本地缓存命中");
         if (lookup.isNegative()) {
             if (!CacheStrategy.nullable(strategySnapshot))
                 return Lookup.miss();
@@ -83,8 +87,10 @@ public final class MixedLocalCache4j<V> implements LocalCache4j<V>, Cache4jKeyVe
     public void put(Cache4jKey key, V value, CacheStrategy strategySnapshot) {
         boolean put = Objects.nonNull(value) || CacheStrategy.nullable(strategySnapshot);
 
-        if (put)
+        if (put) {
+            log.debug("[{}]-{}-{}", "本地缓存门面","写缓存",key);
             strategyLocalCache(strategySnapshot).put(key, value, strategySnapshot);
+        }
     }
 
     @Override

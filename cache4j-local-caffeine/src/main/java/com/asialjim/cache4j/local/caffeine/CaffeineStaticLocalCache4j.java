@@ -7,6 +7,7 @@ import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.level.StaticLocalCache4j;
 import com.asialjim.cache4j.local.AbstractStaticLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -24,12 +25,13 @@ import java.util.function.Supplier;
  * @param <V> 值类型
  * @author Asial Jim
  */
+@Slf4j
 public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V> {
-    public static StaticLocalCache4j.Provider provider(Cache4jKeyVersionDetector versionDetector){
+    public static StaticLocalCache4j.Provider provider(Cache4jKeyVersionDetector versionDetector) {
         return new Provider() {
             @Override
             public <V> StaticLocalCache4j<V> provide(CacheStrategy strategy) {
-                return new CaffeineStaticLocalCache4j<>(strategy,versionDetector);
+                return new CaffeineStaticLocalCache4j<>(strategy, versionDetector);
             }
         };
     }
@@ -44,7 +46,7 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
     public CaffeineStaticLocalCache4j(CacheStrategy strategy, Cache4jKeyVersionDetector versionDetector) {
         super(versionDetector);
         this.strategy = strategy;
-        this.store = new CaffeineStore4j<V>(strategy,
+        this.store = new CaffeineStore4j<>(strategy,
                 key -> whenLocalCacheExpired(key, strategy));
     }
 
@@ -57,7 +59,9 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
 
     @Override
     public Lookup<V> lookup(Cache4jKey key, CacheStrategy strategySnapshot) {
-        return store.load(versioned(key, strategySnapshot));
+        Lookup<V> load = store.load(versioned(key, strategySnapshot));
+        log.debug("[{}]-{}-{}", "Caffeine静态缓存", "读Key=" + key.localKey() + "缓存", (load.isMiss() ? "未命中" : "命中"));
+        return load;
     }
 
     @Override
@@ -79,6 +83,7 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
 
     @Override
     public void put(Cache4jKey key, V value, CacheStrategy strategySnapshot) {
+        log.debug("[{}]-{}-{}", "Caffeine静态缓存", "写Key=" + key.localKey() + "缓存", (Objects.nonNull(value) ? "正副本" : "负副本"));
         Cache4jKey versioned = versioned(key, strategySnapshot);
         if (value == null) {
             store.storeNegative(versioned);
