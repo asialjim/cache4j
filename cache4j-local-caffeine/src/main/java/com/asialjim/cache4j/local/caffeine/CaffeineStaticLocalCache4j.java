@@ -4,6 +4,7 @@ import com.asialjim.cache4j.Cache4jKey;
 import com.asialjim.cache4j.Cache4jKeyVersion;
 import com.asialjim.cache4j.Cache4jKeyVersionDetector;
 import com.asialjim.cache4j.Lookup;
+import com.asialjim.cache4j.level.StaticLocalCache4j;
 import com.asialjim.cache4j.local.AbstractStaticLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 
@@ -24,6 +25,14 @@ import java.util.function.Supplier;
  * @author Asial Jim
  */
 public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V> {
+    public static StaticLocalCache4j.Provider provider(Cache4jKeyVersionDetector versionDetector){
+        return new Provider() {
+            @Override
+            public <V> StaticLocalCache4j<V> provide(CacheStrategy strategy) {
+                return new CaffeineStaticLocalCache4j<>(strategy,versionDetector);
+            }
+        };
+    }
 
     private final CacheStrategy strategy;
     private final CaffeineStore4j<V> store;

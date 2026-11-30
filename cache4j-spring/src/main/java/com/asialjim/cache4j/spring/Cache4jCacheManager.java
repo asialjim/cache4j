@@ -1,18 +1,14 @@
 package com.asialjim.cache4j.spring;
 
 import com.asialjim.cache4j.KeyEncoder;
-import com.asialjim.cache4j.key.StringKeyEncoder;
 import com.asialjim.cache4j.level.Cache4jImpl;
 import com.asialjim.cache4j.level.CentralCache4j;
 import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.level.StaticLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import com.asialjim.cache4j.strategy.CacheStrategyReader;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
-import org.springframework.lang.NonNull;
-import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.Map;
@@ -71,10 +67,9 @@ public final class Cache4jCacheManager implements CacheManager {
     @Override
     @SuppressWarnings("NullableProblems")
     public Cache getCache(String name) {
-        return this.caches.computeIfAbsent(name, this::doGetCache);
+        return doGetCache(name);
     }
 
-    @NonNull
     private Cache doGetCache(String name) {
         return caches.computeIfAbsent(name, n -> {
             CacheStrategy cacheStrategy = this.cacheStrategyReader.namespaceOf(n);

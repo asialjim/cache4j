@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.asialjim.cache4j</groupId>
+        <artifactId>cache4j</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>cache4j-spring-redis</artifactId>
+    <name>AsialJim::Cache4j::Spring::Redis</name>
+
+    <properties>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-central-redis</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-spring</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!--
+        ~ 只依赖 spring-data-redis 的 API：不依赖 spring-boot-starter-data-redis，
+        ~ 也不锁定 Jedis / Lettuce —— 底层客户端由用户自己引入。
+        -->
+        <!-- 版本由父 pom 管理，与 Spring Framework 同属 Boot 4.2.0 那一代 -->
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

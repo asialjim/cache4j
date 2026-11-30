@@ -10,8 +10,8 @@
     </option>
     <option name="ignoredFiles">
       <set>
+        <option value="$PROJECT_DIR$/cache4j-spring-caffeine-redis/pom.xml" />
         <option value="$PROJECT_DIR$/cache4j-spring-redis-test/pom.xml" />
-        <option value="$PROJECT_DIR$/cache4j-spring-redis/pom.xml" />
       </set>
     </option>
   </component>

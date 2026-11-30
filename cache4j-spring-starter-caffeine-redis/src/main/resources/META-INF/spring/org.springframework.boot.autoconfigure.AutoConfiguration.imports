@@ -1,0 +1,2 @@
+com.asialjim.cache4j.spring.Cache4jSpringRedisConfiguration
+com.asialjim.cache4j.spring.starter.Cache4jCaffeineRedisStarterConfiguration

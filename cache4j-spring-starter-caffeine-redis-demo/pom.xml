@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.asialjim.cache4j</groupId>
+        <artifactId>cache4j</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>cache4j-spring-starter-caffeine-redis-demo</artifactId>
+    <name>AsialJim::Cache4j::Spring::Starter::Caffeine::Redis::Demo</name>
+
+    <properties>
+        <!-- 属性名带 demo. 前缀：避免与 spring-boot-dependencies 里的同名属性冲突 -->
+        <demo.lettuce.version>7.5.2.RELEASE</demo.lettuce.version>
+        <demo.jackson.version>2.17.2</demo.jackson.version>
+    </properties>
+
+    <dependencies>
+        <!-- 只引 starter：本地 Caffeine + 中央 Redis + Spring 注解缓存一次到位 -->
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+        </dependency>
+    </dependencies>
+
+</project>

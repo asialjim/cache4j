@@ -51,12 +51,24 @@ import java.util.Set;
 public interface RedisClient4j<V> extends AutoCloseable {
 
     /**
-     * 读一个值，三态。
+     * 读一个值，三态，<strong>同时取回该 key 在中央的版本号</strong>。
      *
-     * @param dataKey 数据 key（来自 {@link RedisKeyLayout4j#dataKey}）
-     * @return {@link Lookup#hit} / {@link Lookup#negative} / {@link Lookup#miss}
+     * <h2>为什么要把版本定位信息一起传进来</h2>
+     * <p>版本号存在 {@code __rev} HASH 里，与数据是两个 key。若分成两次读，
+     * 每次缓存命中都要多一次往返；而取值与取版本本来就该是同一个快照
+     * ——分成两次还会读到"值已更新、版本还是旧的"这种错位状态。</p>
+     *
+     * <p>所以实现方应当在<strong>一次往返</strong>里同时取出两者（Redis 用一段 Lua）。
+     * 调用方（{@code AbstractRedisCentralCache4j}）手里就有 {@link RedisKeyLayout4j}，
+     * 三个参数都是现成的。</p>
+     *
+     * @param dataKey       数据 key（来自 {@link RedisKeyLayout4j#dataKey}）
+     * @param revisionKey   版本 HASH 的 key（来自 {@link RedisKeyLayout4j#revisionKey}）
+     * @param revisionField 版本 field（来自 {@link RedisKeyLayout4j#revisionField}）
+     * @return {@link Lookup#hit} / {@link Lookup#negative} / {@link Lookup#miss}，
+     *         其中版本号是中央的真实值；数据不存在时版本仍需尽量填上
      */
-    Lookup<V> read(String dataKey);
+    Lookup<V> read(String dataKey, String revisionKey, String revisionField);
 
     /**
      * 写值，并与版本更新<strong>原子</strong>完成。

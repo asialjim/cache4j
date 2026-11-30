@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.asialjim.cache4j</groupId>
+        <artifactId>cache4j</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
+    <name>AsialJim::Cache4j::Spring::Starter::Caffeine::Redis</name>
+
+    <properties>
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-local-caffeine</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-spring-redis</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!--
+        ~ 本模块不含 Java 代码以外的实现，只做聚合：
+        ~ 引入它就同时得到 Caffeine（本地）+ Redis（中央）+ Spring 注解缓存。
+        ~ cache4j-spring 由 cache4j-spring-redis 传递进来，这里显式声明是为了让读者
+        ~ 一眼看到"这个 starter 会带来 Spring 集成"，而不是靠猜依赖树。
+        -->
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-spring</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

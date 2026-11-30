@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.asialjim.cache4j</groupId>
+        <artifactId>cache4j</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>cache4j-spring-starter-caffeine-redis-test</artifactId>
+    <name>AsialJim::Cache4j::Spring::Starter::Caffeine::Redis::Test</name>
+
+    <properties>
+        <!--
+        ~ 本地仓库里没有 spring-boot-starter-test / spring-boot-starter-data-redis，
+        ~ 但 lettuce-core 有——它才是真正缺的那块（连接工厂）。
+        ~ 用 lettuce + spring-data-redis 直接连真实 Redis，不需要 Boot。
+        -->
+        <lettuce.version>7.5.2.RELEASE</lettuce.version>
+        <jackson.version>2.17.2</jackson.version>
+        <redis.host>127.0.0.1</redis.host>
+        <redis.port>6379</redis.port>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.asialjim.cache4j</groupId>
+            <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- 真实 Redis 的连接工厂：Jedis / Lettuce 由这里引入，正式代码不依赖 -->
+        <dependency>
+            <groupId>io.lettuce</groupId>
+            <artifactId>lettuce-core</artifactId>
+            <version>${lettuce.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- 值用 JSON 序列化：GenericJackson2JsonRedisSerializer 依赖 Jackson -->
+        <!--suppress VulnerableLibrariesLocal -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!--
+                    ~ Main.java 是 IDEA 新建模块时生成的样板，用的是 Java 25 的 java.lang.IO，
+                    ~ 而项目基线是 17。按约定不改 main 下的代码，这里把它排除出编译：
+                    ~ 文件原样保留、IDE 里照常可读可改，只是 Maven 构建跳过它。
+                    -->
+                    <excludes>
+                        <exclude>**/Main.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

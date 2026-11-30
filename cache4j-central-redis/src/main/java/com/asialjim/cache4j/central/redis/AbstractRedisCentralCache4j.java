@@ -5,6 +5,7 @@ import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.central.AbstractCentralCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,9 +25,9 @@ import org.slf4j.LoggerFactory;
  * @param <V> 值类型
  * @author Asial Jim
  */
+@Slf4j
 @RequiredArgsConstructor
 public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCache4j<V> {
-    private static final Logger log = LoggerFactory.getLogger(AbstractRedisCentralCache4j.class);
     private static final RedisKeyLayout4j LAYOUT = RedisKeyLayout4j.INSTANCE;
 
     /**
@@ -36,7 +37,12 @@ public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCach
 
     @Override
     protected Lookup<V> readRaw(Cache4jKey key, CacheStrategy strategy) {
-        Lookup<V> lookup = client.read(LAYOUT.dataKey(key));
+        // 三个 key 都从布局里算，保证与写入侧完全一致；
+        // 实现方据此在一次往返里同时取回值与版本
+        Lookup<V> lookup = client.read(
+                LAYOUT.dataKey(key),
+                LAYOUT.revisionKey(key.namespace()),
+                LAYOUT.revisionField(key));
         return lookup == null ? Lookup.miss() : lookup;
     }
 

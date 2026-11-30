@@ -4,6 +4,7 @@ import com.asialjim.cache4j.Cache4jHotKeyDetector;
 import com.asialjim.cache4j.Cache4jKey;
 import com.asialjim.cache4j.Cache4jKeyVersionDetector;
 import com.asialjim.cache4j.Lookup;
+import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.local.AbstractDynamicLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 
@@ -25,6 +26,18 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
  * @author Asial Jim
  */
 public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<V> {
+    public static DynamicLocalCache4j.Provider provider(
+            Cache4jKeyVersionDetector versionDetector,
+            Cache4jHotKeyDetector hotKeyDetector
+    ) {
+        return new Provider() {
+
+            @Override
+            public <V> DynamicLocalCache4j<V> provide(CacheStrategy strategy) {
+                return new CaffeineDynamicLocalCache4j<>(strategy, versionDetector, hotKeyDetector);
+            }
+        };
+    }
 
     private final CacheStrategy strategy;
     private final CaffeineStore4j<V> store;

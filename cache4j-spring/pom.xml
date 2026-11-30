@@ -10,11 +10,7 @@
     </parent>
 
     <artifactId>cache4j-spring</artifactId>
-
-    <properties>
-        <!-- Spring Context 6.1.x 与 Java 17 基线匹配；只用 @Cache* 体系，不引 Boot -->
-        <spring.version>6.1.6</spring.version>
-    </properties>
+    <name>AsialJim::Cache4j::Spring</name>
 
     <dependencies>
         <dependency>
@@ -34,18 +30,18 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-context</artifactId>
-            <version>${spring.version}</version>
             <scope>provided</scope>
         </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-        </dependency>
-        <dependency>
+       <dependency>
             <groupId>com.asialjim.cache4j</groupId>
             <artifactId>cache4j-central</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <version>${project.version}</version>
             <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
