@@ -61,10 +61,44 @@
             <artifactId>HikariCP</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>io.github.linpeilie</groupId>
+            <artifactId>mapstruct-plus-spring-boot-starter</artifactId>
+            <version>1.5.3</version>
+        </dependency>
     </dependencies>
 
     <build>
         <plugins>
+            <!--
+            ~ 注解处理器顺序不能靠 classpath 猜：Lombok 必须先跑（生成 getter/setter），
+            ~ MapStruct 才能看到属性；lombok-mapstruct-binding 负责这一步协商。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <!-- 与父 pom 的 dependencies 里声明的版本保持一致 -->
+                            <version>1.18.42</version>
+                        </path>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok-mapstruct-binding</artifactId>
+                            <version>0.2.0</version>
+                        </path>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <!-- 1.5.x 的正式版本号带 .Final 后缀，写成 1.5.3 会解析不到 -->
+                            <version>1.5.3.Final</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
             <!-- 打出可执行 fat jar，方便直接 java -jar 跑起来看效果 -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>

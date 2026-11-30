@@ -1,10 +1,17 @@
 package com.asialjim.cache4j.config;
 
+import com.asialjim.cache4j.Cache4jSpring;
+import com.asialjim.cache4j.mapping.CacheStrategyConverter;
+import com.asialjim.cache4j.mapper.CacheStrategyMapper;
 import com.asialjim.cache4j.spring.Cache4jNamespacePackage;
+import com.asialjim.cache4j.strategy.CacheStrategyDataSource;
+import com.asialjim.cache4j.strategy.DatabaseCacheStrategyDataSource;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
@@ -22,9 +29,31 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
  * 扫出来的枚举会被翻译成策略注册进读取器。</p>
  */
 @Configuration
+@EnableCaching
+@Import(Cache4jSpring.class)
 @MapperScan("com.asialjim.cache4j.mapper")
 @Cache4jNamespacePackage("com.asialjim.cache4j")
 public class Cache4jDemoConfiguration {
+
+    /**
+     * 策略仓库：从数据库读。
+     *
+     * <p>不提供这个 bean 时，{@code Cache4jSpring} 会退到
+     * {@code CacheStrategyDataSource.Default}——纯枚举翻译，改策略必须发版。</p>
+     *
+     * <p>换成本实现后：库里<b>有</b>该 namespace 就用库里的配置；
+     * <b>没有</b>就回落到枚举声明的默认值。所以两者是叠加关系，不是替代。</p>
+     *
+     * @param mapper    策略表的数据访问
+     * @param converter 实体与属性的映射（MapStruct 生成）
+     * @return 数据源
+     */
+    @Bean
+    @ConditionalOnMissingBean(CacheStrategyDataSource.class)
+    public CacheStrategyDataSource cacheStrategyDataSource(CacheStrategyMapper mapper,
+                                                           CacheStrategyConverter converter) {
+        return new DatabaseCacheStrategyDataSource(mapper, converter);
+    }
 
     /**
      * Redis 模板。

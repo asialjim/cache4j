@@ -27,8 +27,12 @@ public class DemoService {
 
     /**
      * 记录数据库查询次数，用来证明缓存真的挡住了调用。
+     *
+     * <p>必须是 <b>static</b>：Spring 用 CGLIB 代理带 {@code @Cacheable} 的类时
+     * 不调用构造器，代理对象上的实例字段是 {@code null}。写成实例字段的话，
+     * 计数器会安静地失效——接口一直返回 0，看起来像"从没回源"。</p>
      */
-    private final AtomicInteger queryCount = new AtomicInteger();
+    private static final AtomicInteger QUERY_COUNT = new AtomicInteger();
 
     private final StaticBaseMapper staticMapper;
     private final DynamicBaseMapper dynamicMapper;
@@ -52,7 +56,7 @@ public class DemoService {
      */
     @Cacheable(cacheNames = "demo:static", key = "#id")
     public StaticEntry staticById(Long id) {
-        queryCount.incrementAndGet();
+        QUERY_COUNT.incrementAndGet();
         return staticMapper.selectOneById(id);
     }
 
@@ -67,7 +71,7 @@ public class DemoService {
      */
     @Cacheable(cacheNames = "demo:dynamic", key = "#id")
     public DynamicEntry dynamicById(Long id) {
-        queryCount.incrementAndGet();
+        QUERY_COUNT.incrementAndGet();
         return dynamicMapper.selectOneById(id);
     }
 
@@ -82,7 +86,7 @@ public class DemoService {
      */
     @Cacheable(cacheNames = "demo:none", key = "#id")
     public NoneEntry noneById(Long id) {
-        queryCount.incrementAndGet();
+        QUERY_COUNT.incrementAndGet();
         return noneMapper.selectOneById(id);
     }
 
@@ -171,14 +175,14 @@ public class DemoService {
      * @return 累计数据库查询次数
      */
     public int queryCount() {
-        return queryCount.get();
+        return QUERY_COUNT.get();
     }
 
     /**
      * 重置计数器，便于分段观察。
      */
     public void resetQueryCount() {
-        queryCount.set(0);
+        QUERY_COUNT.set(0);
     }
 
     /**

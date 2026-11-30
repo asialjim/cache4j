@@ -67,13 +67,64 @@ curl -X DELETE "http://localhost:8080/demo/dynamic/2"
 curl -X DELETE "http://localhost:8080/demo/static/all"
 ```
 
+## 策略存库（CacheStrategyDataSource）
+
+枚举声明适合"策略跟着代码走"，但有一类调整不该等发版：调升热阈值、临时关掉本地缓存、压一压新 namespace 的容量。这些交给数据库。
+
+`DatabaseCacheStrategyDataSource` 实现了 `CacheStrategyDataSource`：
+
+- 库里**有**该 namespace → 用库里的
+- 库里**没有** → 回落到 `CacheBlockTranslator` 的默认翻译（即枚举声明的结果）
+
+两者是叠加关系，不是替代。新增 namespace 时先写枚举，再按需往库里补调优参数。
+
+### 查当前生效的策略
+
+```bash
+curl "http://localhost:8080/demo/strategy/demo:dynamic"
+```
+
+```json
+{"namespace":"demo:dynamic","localStrategy":"DYNAMIC","localMaxSize":"1000",
+ "localTtlSeconds":"60","centralTtlSeconds":"3600",
+ "hotThresholdQps":"50","coolQps":"5","hotWindowSeconds":"30"}
+```
+
+排查"我改了配置怎么没效果"时，第一步看这个。注意**改库后要重启**才生效——`CacheManager` 对每个 namespace 只问一次策略，之后复用同一个 `Cache` 实例。
+
+### 字段一对一 + MapStruct
+
+`CacheStrategyEntity` 与 `CacheStrategyProperty` 的 36 个字段**名字和类型完全一致**，没有裁剪、没有改名。因此映射由 MapStruct 零配置完成（`mapping/CacheStrategyConverter`），一行 `@Mapping` 都不需要。
+
+依赖用的是 `mapstruct-plus-spring-boot-starter`（版本体系 1.5.3）。注意 1.5.x 的正式版本号带 `.Final` 后缀——`annotationProcessorPaths` 里写成 `1.5.3` 会解析不到。
+
+这样做的收益不是省代码，是**把一类静默错误变成编译错误**：
+
+```java
+unmappedTargetPolicy = ReportingPolicy.ERROR
+```
+
+只要 `CacheStrategyProperty` 加了字段而 `CacheStrategyEntity` 没跟上，编译直接失败：
+
+```text
+Unmapped target property: "sketchDepth".
+```
+
+手写转换的话，漏掉的后果是"这个参数改了不生效"，而且没有任何报错。
+
+**另一个收益是不会出现单位错配。** 两边所有时长字段的单位都是**秒**，映射层里没有、也不该有任何换算。如果实体叫 `localTtlSeconds`、属性叫 `localTtl`，就必须有人记得乘 1000——这类换算漏掉一次，缓存就会安静地活成 16 个小时。
+
+代价是宽表（38 列）。这是值得的：策略是低频读写的配置表，列多的成本远低于"某个字段没落库、线上调不动"的排查成本。
+
 ## 代码结构
 
 | 文件 | 作用 |
 |---|---|
 | `Cache4jApplication` | Boot 启动类 |
 | `DemoCacheBlock` | **缓存声明**——三种策略各一个 namespace |
-| `config/Cache4jDemoConfiguration` | 引入 cache4j、声明扫描包、配置 Redis 序列化 |
+| `config/Cache4jDemoConfiguration` | 引入 cache4j、声明扫描包、配 Redis 序列化、注册策略数据源 |
+| `po/CacheStrategyEntity` + `mapping/CacheStrategyConverter` | 策略持久化与 MapStruct 映射 |
+| `strategy/DatabaseCacheStrategyDataSource` | 从 MySQL 读策略 |
 | `service/DemoService` | 业务写法——三个查询只差 `cacheNames` |
 | `web/WebController` | 演示接口，返回耗时与回源次数 |
 | `db/schema.sql` | 建表脚本（首次启动自动执行） |

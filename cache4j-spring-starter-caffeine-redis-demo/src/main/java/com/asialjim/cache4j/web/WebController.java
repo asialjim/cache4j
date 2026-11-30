@@ -1,6 +1,8 @@
 package com.asialjim.cache4j.web;
 
 import com.asialjim.cache4j.po.DynamicEntry;
+import com.asialjim.cache4j.strategy.CacheStrategy;
+import com.asialjim.cache4j.strategy.CacheStrategyReader;
 import com.asialjim.cache4j.po.NoneEntry;
 import com.asialjim.cache4j.po.StaticEntry;
 import com.asialjim.cache4j.service.DemoService;
@@ -27,9 +29,39 @@ import java.util.Map;
 public class WebController {
 
     private final DemoService service;
+    private final CacheStrategyReader strategyReader;
 
-    public WebController(DemoService service) {
+    public WebController(DemoService service, CacheStrategyReader strategyReader) {
         this.service = service;
+        this.strategyReader = strategyReader;
+    }
+
+    /**
+     * 看某个 namespace 当前生效的策略。
+     *
+     * <p>排查"我明明改了配置怎么没效果"时，第一步就该看这个——
+     * 它会如实告诉你代码里此刻用的是哪份策略。</p>
+     *
+     * <p>时长字段一律以<b>秒</b>呈现：{@code CacheStrategyProperty} 就是这么定义的，
+     * 这里不做单位转换，避免"库里写 60，返回却像 60000"这种对不上的情况。</p>
+     *
+     * @param namespace 命名空间
+     * @return 生效中的策略关键字段
+     */
+    @GetMapping("/strategy/{namespace}")
+    public Map<String, Object> strategy(@PathVariable String namespace) {
+        CacheStrategy strategy = strategyReader.namespaceOf(namespace);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("namespace", strategy.namespace());
+        result.put("localStrategy", String.valueOf(strategy.localStrategy().get()));
+        result.put("localMaxSize", String.valueOf(strategy.localMaxSize().get()));
+        result.put("localTtlSeconds", String.valueOf(strategy.localTtl().get()));
+        result.put("centralTtlSeconds", String.valueOf(strategy.centralTtl().get()));
+        result.put("hotThresholdQps", String.valueOf(strategy.hotThresholdQps().get()));
+        result.put("coolQps", String.valueOf(strategy.coolQps().get()));
+        result.put("hotWindowSeconds", String.valueOf(strategy.hotWindow().get()));
+        return result;
     }
 
     /**
