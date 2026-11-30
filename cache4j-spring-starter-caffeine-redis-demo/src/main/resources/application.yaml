@@ -1,0 +1,32 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: cache4j-demo
+  datasource:
+    url: jdbc:mysql://localhost:3306/test?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: test
+    password: password
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 3s
+  sql:
+    init:
+      # 首次启动自动建表；表已存在时不会重复执行（用 IF NOT EXISTS）
+      mode: always
+      schema-locations: classpath:db/schema.sql
+  cache:
+    # 我们提供自己的 CacheManager，关掉 Boot 的默认装配
+    type: none
+
+logging:
+  level:
+    root: info
+    com.asialjim.cache4j: debug

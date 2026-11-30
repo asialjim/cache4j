@@ -1,0 +1,145 @@
+package com.asialjim.cache4j.web;
+
+import com.asialjim.cache4j.po.DynamicEntry;
+import com.asialjim.cache4j.po.NoneEntry;
+import com.asialjim.cache4j.po.StaticEntry;
+import com.asialjim.cache4j.service.DemoService;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 演示接口：用同样的调用方式观察三种本地策略的差异。
+ *
+ * <p>每个查询接口都会返回本次请求的耗时与累计数据库查询次数——
+ * 多调几次就能直观看出"本地命中 / 中央命中 / 回源"的区别。</p>
+ */
+@RestController
+@RequestMapping("/demo")
+public class WebController {
+
+    private final DemoService service;
+
+    public WebController(DemoService service) {
+        this.service = service;
+    }
+
+    /**
+     * STATIC：本地全量缓存。
+     *
+     * @param id 主键
+     * @return 实体 + 观测信息
+     */
+    @GetMapping("/static/{id}")
+    public Map<String, Object> staticById(@PathVariable Long id) {
+        return timed("static", () -> service.staticById(id));
+    }
+
+    /**
+     * DYNAMIC：只有热点进本地。多调几次同一个 key，观察何时开始变快。
+     *
+     * @param id 主键
+     * @return 实体 + 观测信息
+     */
+    @GetMapping("/dynamic/{id}")
+    public Map<String, Object> dynamicById(@PathVariable Long id) {
+        return timed("dynamic", () -> service.dynamicById(id));
+    }
+
+    /**
+     * NONE：本地不缓存。
+     *
+     * @param id 主键
+     * @return 实体 + 观测信息
+     */
+    @GetMapping("/none/{id}")
+    public Map<String, Object> noneById(@PathVariable Long id) {
+        return timed("none", () -> service.noneById(id));
+    }
+
+    /**
+     * 写穿：更新后立即返回新值。
+     *
+     * @param id      主键
+     * @param name    新名字
+     * @param payload 新内容
+     * @return 更新后的实体
+     */
+    @PutMapping("/static/{id}")
+    public StaticEntry update(@PathVariable Long id,
+                              @RequestParam String name,
+                              @RequestParam(required = false) String payload) {
+        return service.updateStatic(id, name, payload);
+    }
+
+    /**
+     * 单条失效。
+     *
+     * @param id 主键
+     * @return 操作结果
+     */
+    @DeleteMapping("/dynamic/{id}")
+    public Map<String, Object> evictDynamic(@PathVariable Long id) {
+        service.evictDynamic(id);
+        return Map.of("evicted", id);
+    }
+
+    /**
+     * 清空整个 namespace。
+     *
+     * <p>等价于 {@code DELETE FROM table}（不带 WHERE）——影响面是整个 namespace，不可撤回。</p>
+     *
+     * @return 操作结果
+     */
+    @DeleteMapping("/static/all")
+    public Map<String, Object> evictAllStatic() {
+        service.evictAllStatic();
+        return Map.of("evicted", "demo:static");
+    }
+
+    /**
+     * 造演示数据。
+     *
+     * @param size 数量
+     * @return 生成条数
+     */
+    @PostMapping("/seed")
+    public Map<String, Object> seed(@RequestParam(defaultValue = "10") int size) {
+        return Map.of("seeded", service.seed(size));
+    }
+
+    /**
+     * 重置查询计数，便于分段观察。
+     *
+     * @return 操作结果
+     */
+    @PostMapping("/reset")
+    public Map<String, Object> reset() {
+        service.resetQueryCount();
+        return Map.of("reset", true);
+    }
+
+    /**
+     * 包一层观测：耗时 + 累计查询次数。
+     */
+    private Map<String, Object> timed(String strategy, java.util.function.Supplier<Object> action) {
+        long start = System.nanoTime();
+        Object value = action.get();
+        long costMicros = (System.nanoTime() - start) / 1_000L;
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("strategy", strategy);
+        result.put("costMicros", costMicros);
+        result.put("dbQueryCount", service.queryCount());
+        result.put("value", value);
+        return result;
+    }
+}

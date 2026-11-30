@@ -16,6 +16,7 @@ import com.asialjim.cache4j.strategy.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -61,6 +62,7 @@ import org.springframework.context.annotation.Import;
 @Slf4j
 @Configuration
 @ComponentScan
+@EnableCaching
 @Import(Cache4jBlockRegister.class)
 public class Cache4jSpring {
 
