@@ -94,8 +94,7 @@ public class DatabaseCacheStrategyDataSource implements CacheStrategyDataSource 
      * 按命名空间取一行。
      */
     private CacheStrategyEntity load(String namespace) {
-        return mapper.selectOneByQuery(
-                QueryWrapper.create().where("namespace = ?", namespace));
+        return this.mapper.selectOneById(namespace);
     }
 
     /**
