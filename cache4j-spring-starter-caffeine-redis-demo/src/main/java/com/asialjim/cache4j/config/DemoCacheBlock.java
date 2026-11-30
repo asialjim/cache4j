@@ -2,6 +2,9 @@ package com.asialjim.cache4j.config;
 
 import com.asialjim.cache4j.strategy.CacheBlock;
 import com.asialjim.cache4j.strategy.LocalStrategy;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 
 /**
  * 缓存声明：三种本地策略各演示一个 namespace。
@@ -10,6 +13,8 @@ import com.asialjim.cache4j.strategy.LocalStrategy;
  * 拼错的话 {@code CacheStrategyDataSource.Default} 会用一个默认策略顶上，缓存照样「能跑」，
  * 只是策略不是你声明的那份，而且没有任何提示。</p>
  */
+@Getter
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public enum DemoCacheBlock implements CacheBlock {
 
     /**
@@ -30,25 +35,4 @@ public enum DemoCacheBlock implements CacheBlock {
     private final String namespace;
     private final String description;
     private final LocalStrategy localStrategy;
-
-    DemoCacheBlock(String namespace, String description, LocalStrategy localStrategy) {
-        this.namespace = namespace;
-        this.description = description;
-        this.localStrategy = localStrategy;
-    }
-
-    @Override
-    public String getNamespace() {
-        return namespace;
-    }
-
-    @Override
-    public String getDescription() {
-        return description;
-    }
-
-    @Override
-    public LocalStrategy getLocalStrategy() {
-        return localStrategy;
-    }
 }
