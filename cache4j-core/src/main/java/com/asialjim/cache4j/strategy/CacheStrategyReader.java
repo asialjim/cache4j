@@ -15,10 +15,15 @@ public class CacheStrategyReader {
      * 数据源
      */
     private final CacheStrategyDataSource dataSource;
+
     /**
-     * 缓存策略自举缓存
+     * 策略自举缓存。
+     *
+     * <p>值类型是 {@link CacheStrategyProperty} 而不是 {@link CacheStrategy}：
+     * 前者是普通 POJO，能安全落中央；后者是 record + {@code Supplier}，
+     * 写进 Redis 只会得到一串 lambda 类名，重启后再也读不回来。</p>
      */
-    private final Cache4j<String, CacheStrategy> cacheStrategyCache;
+    private final Cache4j<String, CacheStrategyProperty> cacheStrategyCache;
 
     public CacheStrategyReader(CacheStrategyDataSource dataSource,
                                StaticLocalCache4j.Provider staticLocalCacheProvider,
@@ -36,7 +41,17 @@ public class CacheStrategyReader {
     }
 
     public CacheStrategy namespaceOf(String namespace) {
-        return this.cacheStrategyCache.get(namespace, () -> this.dataSource.namespaceOf(namespace));
+        return propertyOf(namespace).cacheStrategy();
+    }
+
+    /**
+     * 查一个命名空间的策略属性。
+     *
+     * @param namespace 命名空间
+     * @return 策略属性
+     */
+    public CacheStrategyProperty propertyOf(String namespace) {
+        return this.cacheStrategyCache.get(namespace, () -> this.dataSource.propertyOf(namespace));
     }
 
 

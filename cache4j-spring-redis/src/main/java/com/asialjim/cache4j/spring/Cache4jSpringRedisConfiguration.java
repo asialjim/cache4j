@@ -4,6 +4,7 @@ import com.asialjim.cache4j.Cache4jHotKeyDetector;
 import com.asialjim.cache4j.Cache4jKeyVersionDetector;
 import com.asialjim.cache4j.central.redis.RedisClient4j;
 import com.asialjim.cache4j.level.CentralCache4j;
+import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,7 +59,7 @@ public class Cache4jSpringRedisConfiguration {
         return new CentralCache4j.Provider() {
             @Override
             @SuppressWarnings("unchecked")
-            public <V> CentralCache4j<V> provide(com.asialjim.cache4j.strategy.CacheStrategy strategy) {
+            public <V> CentralCache4j<V> provide(CacheStrategy strategy) {
                 return new SpringRedisCentralCache4j<>((RedisClient4j<V>) redisClient4j, strategy);
             }
         };

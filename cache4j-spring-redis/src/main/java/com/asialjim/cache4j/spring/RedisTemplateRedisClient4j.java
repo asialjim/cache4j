@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionCommands;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.ReturnType;
 import org.springframework.data.redis.core.Cursor;
@@ -121,6 +122,7 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
         return doWrite(RedisScripts4j.WRITE_WITH_REVISION, dataKey, negativeBytes, ttlSeconds, revisionKey, revisionField);
     }
 
+    @SuppressWarnings("SameParameterValue")
     private long doWrite(byte[] script, String dataKey, byte[] payload, long ttlSeconds,
                          String revisionKey, String revisionField) {
         Object result = eval(script, ReturnType.INTEGER,
@@ -276,7 +278,7 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
     @Override
     public boolean ping() {
         try {
-            String pong = execute(connection -> connection.ping());
+            String pong = execute(RedisConnectionCommands::ping);
             return pong != null;
         } catch (RuntimeException e) {
             log.debug("[{}]-{}-{}", "SpringRedis", "探活", "失败：" + e);
@@ -315,8 +317,6 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
     private <T> T execute(ConnectionCallback4j<T> callback) {
         try (RedisConnection connection = connectionFactory().getConnection()) {
             return callback.doInConnection(connection);
-        } catch (RedisAccessException4j e) {
-            throw e;
         } catch (DataAccessException e) {
             throw new RedisAccessException4j("Redis 访问失败", e);
         }

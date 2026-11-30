@@ -1,5 +1,8 @@
 package com.asialjim.cache4j.spring;
 
+import lombok.Data;
+import lombok.Getter;
+
 import java.util.Objects;
 
 /**
@@ -37,6 +40,7 @@ import java.util.Objects;
  *
  * @author Asial Jim
  */
+@Data
 public class NegativeSentinel4j {
 
     /**
@@ -58,14 +62,6 @@ public class NegativeSentinel4j {
      * Jackson 反序列化需要可访问的无参构造。
      */
     public NegativeSentinel4j() {
-    }
-
-    public String getMarker() {
-        return marker;
-    }
-
-    public void setMarker(String marker) {
-        this.marker = marker;
     }
 
     @Override

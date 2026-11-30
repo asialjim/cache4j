@@ -7,6 +7,7 @@ import com.asialjim.cache4j.spring.Cache4jNamespacePackage;
 import com.asialjim.cache4j.strategy.CacheStrategyDataSource;
 import com.asialjim.cache4j.strategy.DatabaseCacheStrategyDataSource;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
@@ -79,13 +80,12 @@ public class Cache4jDemoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(name = "redisTemplate")
-    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory factory) {
+    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory factory,
+                                                       ObjectProvider<GenericJacksonJsonRedisSerializer> redisSerializerObjectProvider) {
         // 必须开启默认类型信息：否则读回来的是 LinkedHashMap，
         // @Cacheable 的返回值转型会抛 ClassCastException。
         // 负副本的哨兵对象同样依赖类型信息才能还原。
-        RedisSerializer<Object> valueSerializer = GenericJacksonJsonRedisSerializer.builder()
-                .enableUnsafeDefaultTyping()
-                .build();
+        RedisSerializer<Object> valueSerializer = redisSerializerObjectProvider.getIfAvailable(() -> GenericJacksonJsonRedisSerializer.builder().customize(JacksonUtil::init).build());
 
         RedisTemplate<String, Object> template = new RedisTemplate<>();
         template.setConnectionFactory(factory);

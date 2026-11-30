@@ -49,21 +49,25 @@ public class DatabaseCacheStrategyDataSource implements CacheStrategyDataSource 
     }
 
     /**
-     * 查一个 namespace 的策略。
+     * 查一个 namespace 的策略属性。
+     *
+     * <p>返回属性而不是 {@link CacheStrategy}：属性是普通 POJO，可以被
+     * {@code CacheStrategyReader} 的自举缓存安全地写进中央；{@code CacheStrategy}
+     * 是 record + {@code Supplier}，出了本进程就还原不回来。</p>
      *
      * @param namespace 命名空间
-     * @return 策略；库里没有或已禁用时返回默认策略
+     * @return 策略属性；库里没有或已禁用时返回默认翻译
      */
     @Override
-    public CacheStrategy namespaceOf(String namespace) {
+    public CacheStrategyProperty propertyOf(String namespace) {
         CacheStrategyEntity entity = load(namespace);
         if (entity == null || Boolean.FALSE.equals(entity.getEnabled())) {
             // 与 CacheStrategyDataSource.Default 行为一致：回落到枚举/默认翻译
-            return CacheBlockTranslator.INSTANCE.translate(namespace).cacheStrategy();
+            return CacheBlockTranslator.INSTANCE.translate(namespace);
         }
         // 库里只落业务需要的调优字段；缺的（或新加列的旧数据）由默认翻译补齐，
         // 这样加字段不需要回填历史数据。
-        return mergeWithDefault(namespace, converter.toProperty(entity)).cacheStrategy();
+        return mergeWithDefault(namespace, converter.toProperty(entity));
     }
 
     /**

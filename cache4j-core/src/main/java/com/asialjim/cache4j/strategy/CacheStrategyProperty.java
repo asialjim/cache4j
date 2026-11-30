@@ -15,6 +15,19 @@ import java.util.Optional;
 public class CacheStrategyProperty implements Serializable {
     public static final CacheStrategy noneLocalCacheStrategy = noneCacheStrategy().cacheStrategy();
     public static final CacheStrategy selfCacheStrategy = selfCacheStrategy().cacheStrategy();
+
+    /**
+     * 自举策略的<b>属性形态</b>。
+     *
+     * <p>{@link #selfCacheStrategy} 是 {@link CacheStrategy}，而 {@code CacheStrategy}
+     * 是字段全为 {@code Supplier} 的 record——它只在进程内有意义，落到中央再读回来
+     * 还原不成（{@code Supplier} 写出去是 lambda 的隐藏类名，带 JVM 启动哈希）。</p>
+     *
+     * <p>所以 {@code CacheStrategyReader} 的自举缓存以<b>本对象</b>为值类型，
+     * 由它在需要时现算 {@code cacheStrategy()}。这里保留一份属性形态，
+     * 是为了让"落中央的到底是什么"在代码里有个明确对照物。</p>
+     */
+    public static final CacheStrategyProperty selfCacheStrategyProperty = selfCacheStrategy();
     // --- 缓存生命 ---
     /**
      * 缓存命名空间，例如 {@code user:detail}。
