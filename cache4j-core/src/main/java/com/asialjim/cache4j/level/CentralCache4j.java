@@ -71,6 +71,22 @@ public interface CentralCache4j<V> extends StrategyCache4j<Cache4jKey, V> {
     Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy);
 
     /**
+     * 仅当 key 不存在时写入。
+     *
+     * <p>"判定不存在"与"写入"在存储侧一次完成——这是本方法存在的全部理由。
+     * 用 {@code lookup} 加 {@code put} 拼出来是<b>错的</b>：两个线程可能都判定为不存在，
+     * 于是都写入，后者静默覆盖前者。{@code putIfAbsent} 的语义是"我是第一个"，
+     * 而不是"我检查时看起来没有人"。</p>
+     *
+     * @param key      key
+     * @param value    值
+     * @param strategy 策略
+     * @return 写入成功返回 {@link Lookup#miss()}（没有旧值）；已存在返回已有的那份；
+     * 存储不可用且按 failOpen 降级时也返回 {@code miss}
+     */
+    Lookup<V> putIfAbsent(Cache4jKey key, V value, CacheStrategy strategy);
+
+    /**
      * 动态本地缓存生产商
      */
     @FunctionalInterface

@@ -218,4 +218,36 @@ class RealRedisIntegrationTest {
     void pingWorks() {
         assertTrue(client.ping());
     }
+    @Test
+    @DisplayName("条件写：首次成功，第二次被 EXISTS 挡住且不动版本")
+    void writeIfAbsentIsAtomicOnRealRedis() {
+        SpringRedisCentralCache4j<Object> cache = new SpringRedisCentralCache4j<>(client, strategy());
+
+        Lookup<Object> first = cache.putIfAbsent(key("cia"), "v1", strategy());
+        assertTrue(first.isMiss(), "key 不存在时应该写入成功，返回 Miss");
+
+        Lookup.Hit<Object> written = (Lookup.Hit<Object>) cache.lookup(key("cia"), strategy());
+        Long versionAfterFirst = written.version();
+
+        Lookup<Object> second = cache.putIfAbsent(key("cia"), "v2", strategy());
+        assertTrue(!second.isMiss(), "已存在时必须把旧值交出来");
+        assertEquals("v1", second.optional().orElse(null),
+                "返回的必须是原先写进去的值，不能是这次想写的 v2");
+
+        Lookup.Hit<Object> after = (Lookup.Hit<Object>) cache.lookup(key("cia"), strategy());
+        assertEquals("v1", after.value(), "存储里的值必须还是 v1——第二次不该写进去");
+        assertEquals(versionAfterFirst, after.version(),
+                "没写数据就不该推进版本：平白推进会让其他节点的副本无谓失效一次");
+    }
+
+    @Test
+    @DisplayName("条件写：负副本不参与，避免把『确认不存在』当成占位")
+    void writeIfAbsentIgnoresNullValue() {
+        SpringRedisCentralCache4j<Object> cache = new SpringRedisCentralCache4j<>(client, strategy());
+
+        Lookup<Object> result = cache.putIfAbsent(key("cin"), null, strategy());
+
+        assertTrue(result.isMiss(), "空值走条件写没有意义，直接当作没写");
+    }
+
 }

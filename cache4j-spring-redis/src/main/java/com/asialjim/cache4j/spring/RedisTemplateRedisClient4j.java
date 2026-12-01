@@ -134,6 +134,37 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
     }
 
     @Override
+    public Lookup<V> writeIfAbsent(String dataKey, V value, long ttlSeconds, String revisionKey, String revisionField) {
+        byte[] payload = valueSerializer.serialize(value);
+        //noinspection ConstantValue
+        if (payload == null) {
+            throw new RedisAccessException4j("valueSerializer 对值返回了 null，key=" + dataKey);
+        }
+        // 一次往返同时得到三件事：写没写成、已有的值是什么、它对应哪一版
+        Object result = eval(RedisScripts4j.WRITE_IF_ABSENT_WITH_REVISION, ReturnType.MULTI,
+                List.of(bytes(dataKey), bytes(revisionKey)),
+                List.of(bytes(revisionField), payload, bytes(String.valueOf(Math.max(0L, ttlSeconds)))));
+        if (!(result instanceof List<?> list) || list.size() < 3) {
+            return Lookup.miss();
+        }
+        long existed = toLong(list.get(0));
+        long revision = toLong(list.get(2));
+        if (existed == 1L) {
+            // 我们写进去了，没有旧值可交
+            return Lookup.miss();
+        }
+        byte[] raw = list.get(1) instanceof byte[] bytes ? bytes : null;
+        if (raw == null || raw.length == 0) {
+            return Lookup.miss();
+        }
+        V existing = valueSerializer.deserialize(raw);
+        if (existing instanceof NegativeSentinel4j) {
+            return Lookup.negative(revision);
+        }
+        return Lookup.hit(revision, existing);
+    }
+
+    @Override
     public long writeNegative(String dataKey, long ttlSeconds, String revisionKey, String revisionField) {
         return doWrite(RedisScripts4j.WRITE_WITH_REVISION, dataKey, negativeBytes, ttlSeconds, revisionKey, revisionField);
     }

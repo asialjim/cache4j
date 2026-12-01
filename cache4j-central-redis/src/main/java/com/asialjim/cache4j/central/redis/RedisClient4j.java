@@ -99,6 +99,22 @@ public interface RedisClient4j<V> extends AutoCloseable {
     long write(String dataKey, V value, long ttlSeconds, String revisionKey, String revisionField);
 
     /**
+     * 仅当 key 不存在时写入；已存在时<b>把已有的那份一起带回来</b>。
+     *
+     * <p>Redis 侧用单条 Lua 把"判定 + 写入 + 取旧值"一次做完。这不是为了省往返
+     * （虽然确实省了），而是因为它们必须是原子的——拆成 {@code exists} + {@code set}
+     * + {@code get} 三次，中间每一步都可能被别的写入插队。</p>
+     *
+     * @param dataKey       数据 key
+     * @param value         值
+     * @param ttlSeconds    TTL（秒）；{@code <= 0} 表示不设过期
+     * @param revisionKey   版本 HASH 的 key
+     * @param revisionField 版本 HASH 的 field
+     * @return 写入成功返回 {@link Lookup#miss()}；已存在返回已有的那份（带版本）
+     */
+    Lookup<V> writeIfAbsent(String dataKey, V value, long ttlSeconds, String revisionKey, String revisionField);
+
+    /**
      * 写"确认不存在"，同样与版本更新原子完成。
      *
      * @param dataKey       数据 key

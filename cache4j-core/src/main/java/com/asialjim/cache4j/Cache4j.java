@@ -59,6 +59,30 @@ public interface Cache4j<K, V> {
      * @param value 值；{@code null} 表示"确认不存在"
      */
     void put(K key, V value);
+
+    /**
+     * 仅当 key 不存在时写入。
+     *
+     * <h2>为什么默认实现是"查了再写"</h2>
+     * <p>这个默认实现<b>不是原子的</b>，只适用于单线程或"并发写同一个 key 不重要"的场景。
+     * 需要真正语义的实现必须覆写它，把判定与写入下沉到存储侧一次完成——
+     * {@code Cache4jImpl} 就是这么做的（中央用原子脚本）。</p>
+     *
+     * <p>这里仍然给一个能用的默认值，而不是抛异常：本地缓存这一层天然是进程内的，
+     * 用它来拼上层逻辑时不该因为少实现一个方法就直接失败。</p>
+     *
+     * @param key   key
+     * @param value 值
+     * @return 已存在时返回已有的那份（含负副本）；写入成功返回 {@link Lookup#miss()}
+     */
+    default Lookup<V> putIfAbsent(K key, V value) {
+        Lookup<V> existing = lookup(key);
+        if (!existing.isMiss()) {
+            return existing;
+        }
+        put(key, value);
+        return Lookup.miss();
+    }
     void putSync(K key, V value);
 
         /**

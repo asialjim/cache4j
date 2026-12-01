@@ -108,6 +108,51 @@ public final class RedisScripts4j {
      *
      * <p>不保留 tombstone：对账时"本地有、中央缺 field"本身就表示已删除。</p>
      */
+    /**
+     * 条件写：数据已存在就什么都不做。
+     *
+     * 与 WRITE_WITH_REVISION 的差别只有开头那个 EXISTS 判断，
+     * 但就是这一点决定了它必须是一段独立脚本：判定与写入在同一个 Lua 里执行才有原子性。
+     * 如果拆成客户端先查再写，中间那段窗口足够让另一个线程也判定为"不存在"，
+     * 于是两个写入者都以为自己是第一个——后写的静默覆盖先写的。
+     *
+     * 已存在时返回 -1，且不动版本：没写数据就没有新版本，
+     * 平白推进版本只会让其他节点的副本无谓失效一次。
+     */
+    public static final byte[] WRITE_IF_ABSENT_WITH_REVISION = bytes(TIME + """
+            local field = ARGV[1]
+            local ttl = tonumber(ARGV[3])
+            if redis.call('EXISTS', KEYS[1]) == 1 then
+                local payload = redis.call('GET', KEYS[1])
+                local cur = redis.call('HGET', KEYS[2], field)
+                local rev = 0
+                if cur then
+                    local curRev = tonumber(string.match(cur, '^(%d+)'))
+                    if curRev then
+                        rev = curRev
+                    end
+                end
+                return { 0, payload or '', rev }
+            end
+            local cur = redis.call('HGET', KEYS[2], field)
+            local rev = nowMillis
+            if cur then
+                local curRev = tonumber(string.match(cur, '^(%d+)'))
+                if curRev and curRev >= rev then
+                    rev = curRev + 1
+                end
+            end
+            local expireAt = 0
+            if ttl > 0 then
+                expireAt = nowMillis + ttl * 1000
+                redis.call('SET', KEYS[1], ARGV[2], 'EX', ttl)
+            else
+                redis.call('SET', KEYS[1], ARGV[2])
+            end
+            redis.call('HSET', KEYS[2], field, rev .. '|' .. expireAt)
+            return { 1, '', rev }
+            """);
+
     public static final byte[] DELETE_WITH_REVISION = """
             redis.call('DEL', KEYS[1])
             redis.call('HDEL', KEYS[2], ARGV[1])

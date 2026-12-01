@@ -130,13 +130,15 @@ public final class Cache4jCache implements Cache {
 
     @Override
     public ValueWrapper putIfAbsent(Object key, Object value) {
-        Lookup<Object> existing = delegate.lookup(key);
-        if (!existing.isMiss()) {
-            Object current = existing.optional().orElse(null);
-            return current == null ? null : new SimpleValueWrapper(current);
+        // 交给 delegate 的条件写：真正的原子语义在它背后（中央走单条 Lua 脚本）。
+        // 早先这里自己拼 lookup + put，两步之间的窗口会让并发调用都判成"不存在"。
+        Lookup<Object> existing = delegate.putIfAbsent(key, value);
+        if (existing.isMiss()) {
+            // 没拿到旧值 = 我们写进去了，与 Spring 的返回 null 语义一致
+            return null;
         }
-        delegate.put(key, value);
-        return null;
+        Object current = existing.optional().orElse(null);
+        return current == null ? null : new SimpleValueWrapper(current);
     }
 
     @Override

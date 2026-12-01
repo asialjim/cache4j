@@ -80,6 +80,13 @@ public class UnUsableCentralCache4j<V> extends AbstractCentralCache4j<V> {
     }
 
     @Override
+    protected Lookup<V> writeIfAbsentRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
+        log.debug("[{}]-{}-{}", "中央缓存", "条件写RAW", "未提供中央缓存，忽略");
+        // 没有中央就没有"已存在"这个概念
+        return Lookup.miss();
+    }
+
+    @Override
     protected void deleteRaw(Cache4jKey key, CacheStrategy strategy) {
         log.debug("[{}]-{}-{}", "中央缓存", "删RAW", "未提供中央缓存，忽略");
     }

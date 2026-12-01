@@ -50,6 +50,8 @@ class RedisSkeletonTest {
     static final class FakeClient implements RedisClient4j<String> {
         final Map<String, Lookup<String>> reads = new HashMap<>();
         final List<String> writtenKeys = new ArrayList<>();
+        final List<String> absentWritten = new ArrayList<>();
+        final Map<String, String> absentValues = new java.util.HashMap<>();
         final List<String> deletedKeys = new ArrayList<>();
         final List<String> clearedPrefixes = new ArrayList<>();
         final List<Long> hotWindows = new ArrayList<>();
@@ -68,6 +70,23 @@ class RedisSkeletonTest {
         public long write(String dataKey, String value, long ttlSeconds, String revisionKey, String revisionField) {
             writtenKeys.add(dataKey);
             return 42L;
+        }
+
+        @Override
+        public Lookup<String> writeIfAbsent(String dataKey, String value, long ttlSeconds,
+                                            String revisionKey, String revisionField) {
+            // 模拟存储侧的一次往返：已存在就把已有的值一起带回来
+            Lookup<String> existing = reads.get(dataKey);
+            if (existing != null && !existing.isMiss()) {
+                return existing;
+            }
+            if (absentWritten.contains(dataKey)) {
+                return Lookup.hit(44L, absentValues.get(dataKey));
+            }
+            absentWritten.add(dataKey);
+            absentValues.put(dataKey, value);
+            writtenKeys.add(dataKey);
+            return Lookup.miss();
         }
 
         @Override

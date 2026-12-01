@@ -138,6 +138,27 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         return value == null ? Lookup.negative(revision) : Lookup.hit(revision, value);
     }
 
+    /**
+     * 仅当不存在时写入。
+     *
+     * <p>{@code -1}（已存在）、{@code 0}（降级）、{@code > 0}（写入成功的版本）
+     * 三个返回值各有含义，互不冲突。</p>
+     */
+    @Override
+    public final Lookup<V> putIfAbsent(Cache4jKey key, V value, CacheStrategy strategy) {
+        long ttlSeconds = CentralTtl4j.ttlSeconds(value, strategy);
+        // 一次往返拿到全部结论：写没写成、已有的值是什么、它对应哪一版。
+        // 早先这里让脚本只回答"写没写"，再用 lookup 补一次读——一次条件写打两次存储。
+        Lookup<V> result = guard(strategy,
+                () -> writeIfAbsentRaw(key, value, ttlSeconds, strategy), Lookup.miss());
+        if (log.isDebugEnabled()) {
+            log.debug("[{}]-{}-{}", "中央缓存", "条件写",
+                    "ns=" + key.namespace() + " key=" + key.localKey()
+                            + (result.isMiss() ? " 写入成功" : " 已存在，未写入"));
+        }
+        return result;
+    }
+
     @Override
     public final void put(Cache4jKey key, V value, CacheStrategy strategy) {
         long ttlSeconds = CentralTtl4j.ttlSeconds(value, strategy);
@@ -196,6 +217,40 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
      * @param strategy   策略
      */
     protected abstract long writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy);
+
+    /**
+     * 条件写原语：仅当不存在时写；已存在时把已有的那份一起带回来。
+     *
+     * <h2>硬约束：语义</h2>
+     * <p>"判定不存在"与"写入"必须是<b>一个不可分割的操作</b>。客户端先查再写的实现在并发下
+     * 会让两个调用者都判定为不存在，后者静默覆盖前者——{@code putIfAbsent} 的语义是
+     * "我是第一个"，不是"我检查时看起来没有别人"。这一条没有商量余地。</p>
+     *
+     * <h2>软目标：往返次数</h2>
+     * <p>返回值里同时带着"写没写成"和"旧值 + 旧版本"，所以<b>能</b>在一次存储往返内完成的
+     * 实现就应该那么做（Redis 的单条 Lua 脚本就是这样）。但这不是硬性要求——不同存储的
+     * 能力差别很大：</p>
+     *
+     * <table border="1">
+     *   <caption>典型存储的条件写能力</caption>
+     *   <tr><th>存储</th><th>原子判定+写</th><th>同一次拿到旧值</th><th>所需往返</th></tr>
+     *   <tr><td>Redis（Lua）</td><td>✓</td><td>✓ 脚本内 GET</td><td>1</td></tr>
+     *   <tr><td>进程内 Map（{@code compute}）</td><td>✓</td><td>✓ 拿到 old</td><td>1（且无网络）</td></tr>
+     *   <tr><td>PostgreSQL（{@code ON CONFLICT DO NOTHING RETURNING}）</td><td>✓</td><td>✓</td><td>1</td></tr>
+     *   <tr><td>Memcached（{@code ADD}）</td><td>✓</td><td>✗ 只回 STORED/NOT_STORED</td><td>2</td></tr>
+     *   <tr><td>MySQL（{@code INSERT IGNORE}）</td><td>✓</td><td>✗ 不返回旧值</td><td>2</td></tr>
+     * </table>
+     *
+     * <p>后两种要么接受两次往返，要么放弃"返回旧值"（改为调用方自己再读）——
+     * 但<b>绝不能</b>为了省一次而退化成"先查再写"。宁可多一次往返，不可丢掉原子性。</p>
+     *
+     * @param key        key
+     * @param value      值
+     * @param ttlSeconds TTL（秒）
+     * @param strategy   策略
+     * @return 写入成功返回 {@link Lookup#miss()}；已存在返回已有的那份（带版本）
+     */
+    protected abstract Lookup<V> writeIfAbsentRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy);
 
     /**
      * 异步写一条。

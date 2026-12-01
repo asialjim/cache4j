@@ -148,6 +148,36 @@ public final class Cache4jImpl<K, V> implements StrategyCache4j<K, V> {
     }
 
 
+    /**
+     * 仅当 key 不存在时写入，走中央的原子条件写。
+     *
+     * <h2>为什么必须覆写</h2>
+     * <p>接口给的默认实现是"先查再写"，两步之间别的线程可能已经写进去了——
+     * 两个线程都会判定为不存在，后者静默覆盖前者。这里把判定下沉到存储侧的
+     * 单条脚本里，"我是第一个"才是真的。</p>
+     *
+     * <h2>本地怎么处理</h2>
+     * <p>中央写成功后才写本地，用的是中央返回的版本。本地不需要再做条件判断：
+     * 中央是权威，本地只是它的副本，覆盖自己的旧副本无害。</p>
+     */
+    @Override
+    public Lookup<V> putIfAbsent(K key, V value, CacheStrategy strategySnapshot) {
+        Cache4jKey cacheKey = this.key(key, strategySnapshot);
+        Lookup<V> existing = centralCache4j.putIfAbsent(cacheKey, value, strategySnapshot);
+        if (!existing.isMiss()) {
+            // 中央已经有了：把它同步到本地，让下一次读能命中
+            existing.optional().ifPresent(v -> localCache4j.put(cacheKey, v, strategySnapshot));
+            log.debug("[{}]-{}-{}", "缓存门面", "条件写",
+                    "ns=" + cacheKey.namespace() + " key=" + cacheKey.key() + " 已存在，未写入");
+            return existing;
+        }
+        // 中央写入成功（或降级忽略）：本地按策略落一份
+        localCache4j.put(cacheKey, value, strategySnapshot);
+        log.debug("[{}]-{}-{}", "缓存门面", "条件写",
+                "ns=" + cacheKey.namespace() + " key=" + cacheKey.key() + " 写入成功");
+        return Lookup.miss();
+    }
+
     @Override
     public void evict(K key, CacheStrategy strategySnapshot) {
         Cache4jKey cacheKey = this.key(key, strategySnapshot);

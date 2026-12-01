@@ -89,6 +89,22 @@ public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCach
     }
 
     @Override
+    protected Lookup<V> writeIfAbsentRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
+        String dataKey = LAYOUT.dataKey(key);
+        String revisionKey = LAYOUT.revisionKey(key.namespace());
+        String revisionField = LAYOUT.revisionField(key);
+        if (value == null) {
+            // 条件写的场景是"占位"：负副本本身就是"确认不存在"，拿它占位没有意义
+            return Lookup.miss();
+        }
+        Lookup<V> result = client.writeIfAbsent(dataKey, value, ttlSeconds, revisionKey, revisionField);
+        LOGGER.debug("[{}]-{}-{}", "Redis中央缓存", "条件写",
+                "ns=" + key.namespace() + " key=" + key.localKey()
+                        + (result.isMiss() ? " 写入成功" : " 已存在"));
+        return result;
+    }
+
+    @Override
     protected void deleteRaw(Cache4jKey key, CacheStrategy strategy) {
         client.delete(
                 LAYOUT.dataKey(key),

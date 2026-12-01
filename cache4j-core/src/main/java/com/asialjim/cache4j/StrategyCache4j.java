@@ -51,6 +51,36 @@ public interface StrategyCache4j<K, V> extends Cache4j<K, V> {
     Lookup<V> get(K key, Supplier<V> valueLoader, CacheStrategy strategySnapshot);
 
     /**
+     * 仅当 key 不存在时写入（带策略快照）。
+     *
+     * <p>默认实现同样是"查了再写"，非原子。需要原子语义的实现必须覆写。</p>
+     *
+     * @param key              key
+     * @param value            值
+     * @param strategySnapshot 策略快照
+     * @return 已存在时返回已有的那份；写入成功返回 {@code Miss}
+     */
+    default Lookup<V> putIfAbsent(K key, V value, CacheStrategy strategySnapshot) {
+        Lookup<V> existing = lookup(key, strategySnapshot);
+        if (!existing.isMiss()) {
+            return existing;
+        }
+        put(key, value, strategySnapshot);
+        return Lookup.miss();
+    }
+
+    /**
+     * 仅当 key 不存在时写入。
+     *
+     * @param key   key
+     * @param value 值
+     * @return 已存在时返回已有的那份；写入成功返回 {@code Miss}
+     */
+    default Lookup<V> putIfAbsent(K key, V value) {
+        return putIfAbsent(key, value, getCacheStrategy().snapshot());
+    }
+
+    /**
      * 读取缓存，不回源数据源。
      *
      * @param key key
