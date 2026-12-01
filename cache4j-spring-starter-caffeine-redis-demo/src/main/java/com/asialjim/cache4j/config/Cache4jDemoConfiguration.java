@@ -16,18 +16,16 @@
 
 package com.asialjim.cache4j.config;
 
-import com.asialjim.cache4j.Cache4jSpring;
-import com.asialjim.cache4j.mapstruct.CacheStrategyConverter;
+import com.asialjim.cache4j.EnableCache4j;
 import com.asialjim.cache4j.mapper.CacheStrategyMapper;
+import com.asialjim.cache4j.mapstruct.CacheStrategyConverter;
 import com.asialjim.cache4j.spring.Cache4jNamespacePackage;
 import com.asialjim.cache4j.strategy.CacheStrategyDataSource;
 import com.asialjim.cache4j.strategy.DatabaseCacheStrategyDataSource;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
@@ -44,9 +42,8 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
  * <p>{@code @Cache4jNamespacePackage} 告诉框架去哪个包找 {@code DemoCacheBlock}，
  * 扫出来的枚举会被翻译成策略注册进读取器。</p>
  */
+@EnableCache4j
 @Configuration
-@EnableCaching
-@Import(Cache4jSpring.class)
 @MapperScan("com.asialjim.cache4j.mapper")
 @Cache4jNamespacePackage("com.asialjim.cache4j")
 public class Cache4jDemoConfiguration {

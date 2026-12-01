@@ -9,6 +9,34 @@
 
 ---
 
+## English TL;DR
+
+`cache4j` is a two-level cache for Java 17+: a **local** copy (Caffeine or an in-memory map) in front of a **central** copy (Redis), built to reduce the reads that reach your data source and your central cache.
+
+**How it differs from a plain two-level cache:**
+
+- **Only hot keys occupy local space.** The `DYNAMIC` policy tracks read frequency (sliding window + CMS sketch, calibrated across nodes) instead of caching everything — so a large keyspace won't blow up your heap.
+- **Versioned replicas.** Every write carries a key-level version; when it changes, the local key changes with it, so stale copies stop matching naturally instead of requiring a sweep.
+- **Request coalescing.** Concurrent misses on the same key trigger exactly one source load; the others reuse its result.
+- **Also:** negative replicas (penetration), TTL jitter (avalanche), atomic `putIfAbsent`, runtime-adjustable policies without redeploying.
+
+```xml
+<dependency>
+    <groupId>com.asialjim.cache4j</groupId>
+    <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
+
+```java
+@Cacheable(cacheNames = "user:detail", key = "#id")
+public User find(Long id) { ... }
+```
+
+> ⚠️ **The rest of this document, all Javadoc, and every log message are in Chinese.** If that's a blocker, this library probably isn't a good fit yet — a full English translation isn't planned until there's real demand.
+
+---
+
 ## 它解决什么问题
 
 缓存系统里最贵的不是"读缓存"，是**回源**。
@@ -55,6 +83,15 @@
 | **策略运行期生效** | 策略存库，改配置不用发版 | 线上调优 |
 | **failOpen 降级** | 中央不可用时按未命中处理 | 缓存故障不拖垮业务 |
 
+**和 Caffeine、Spring Cache、hotkey 中间件分别是什么关系？** 三者分属不同层，不是同层竞品——详见 [COMPARISON.md](docs/COMPARISON.md)。一句话：
+
+| 如果你…… | 用 |
+|---|---|
+| 只要进程内缓存，单节点 | Caffeine |
+| 要分布式缓存，能接受单层 | Spring 的 `RedisCache` |
+| 要两层 + 跨节点热点 + 版本一致，且用 Java/Spring | **`cache4j`** |
+| 技术栈混杂，或需要秒级热点识别 | 独立 hotkey 中间件 |
+
 ---
 
 ## 快速开始
@@ -95,9 +132,8 @@ public enum UserCache implements CacheBlock {
 
 ```java
 @Configuration
-@EnableCaching
-@EnableCache4j
-@Cache4jNamespacePackage("com.example.cache")
+@EnableCache4j      // 开启Cache4j
+@Cache4jNamespacePackage("com.example.cache") // 扫描所有 实现 CacheBlock 的枚举，并分别注册成缓存块 
 public class CacheConfig {
 }
 ```
@@ -109,17 +145,25 @@ public class CacheConfig {
 public class UserService {
 
     @Cacheable(cacheNames = "user:detail", key = "#id")
-    public User find(Long id) { ... }
+    public User find(Long id) { 
+        // ...
+    }
 
     @CachePut(cacheNames = "user:detail", key = "#id")
-    public User update(Long id, User user) { ... }
+    public User update(Long id, User user) { 
+        // ...
+    }
 
     @CacheEvict(cacheNames = "user:detail", key = "#id")
-    public void evict(Long id) { ... }
+    public void evict(Long id) {
+        // ...
+    }
 
     /** 不给 key 就是清空整个 namespace —— 等价于 DELETE FROM table 不带 WHERE。 */
     @CacheEvict(cacheNames = "user:detail", allEntries = true)
-    public void evictAll() { ... }
+    public void evictAll() {
+        // ...
+    }
 }
 ```
 
@@ -128,18 +172,20 @@ public class UserService {
 ### 不使用 Spring
 
 ```java
-Cache4j<String, User> cache = new Cache4jImpl<>(
-        strategy,                       // CacheStrategy
-        StringKeyEncoder.INSTANCE,
-        staticLocalProvider,            // StaticLocalCache4j.Provider
-        dynamicLocalProvider,           // DynamicLocalCache4j.Provider
-        centralProvider);               // CentralCache4j.Provider
+public void test() {
+    Cache4j<String, User> cache = new Cache4jImpl<>(
+            strategy,                       // CacheStrategy
+            StringKeyEncoder.INSTANCE,
+            staticLocalProvider,            // StaticLocalCache4j.Provider
+            dynamicLocalProvider,           // DynamicLocalCache4j.Provider
+            centralProvider);               // CentralCache4j.Provider
 
-Lookup<User> hit = cache.lookup("1001");
-Lookup<User> loaded = cache.get("1001", () -> userDao.find(1001L));
-cache.put("1001", user);
-cache.putIfAbsent("1002", newUser);     // 原子条件写
-cache.evict("1001");
+    Lookup<User> hit = cache.lookup("1001");
+    Lookup<User> loaded = cache.get("1001", () -> userDao.find(1001L));
+    cache.put("1001", user);
+    cache.putIfAbsent("1002", newUser);     // 原子条件写
+    cache.evict("1001");
+}
 ```
 
 `Lookup` 是三态（`Hit` / `Negative` / `Miss`）且带版本号，取裸值用 `lookup.optional().orElse(null)`。
@@ -221,6 +267,7 @@ cache4j-core                    门面、SPI、策略模型、Lookup、请求合
 | [CENTRAL.md](docs/CENTRAL.md) | 中央缓存：key 布局、版本机制、Lua 脚本、条件写、请求合并 |
 | [STRATEGY.md](docs/STRATEGY.md) | 策略模型：双形态、快照、声明与仓库、版本变更与重建 |
 | [SPRING.md](docs/SPRING.md) | Spring 集成：自动装配、注解映射、`sync=true` 语义 |
+| [COMPARISON.md](docs/COMPARISON.md) | 与 Caffeine / Spring Cache / hotkey 方案的异同与选型建议 |
 | [TEST-REPORT.md](docs/TEST-REPORT.md) | 测试范围与实测结果 |
 
 可运行示例见 [demo 模块](cache4j-spring-starter-caffeine-redis-demo/README.md)。
