@@ -18,12 +18,15 @@ package com.asialjim.cache4j.spring;
 
 import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.StrategyCache4j;
+import com.asialjim.cache4j.strategy.CacheStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cache.Cache;
 import org.springframework.cache.support.SimpleValueWrapper;
 
+import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -62,7 +65,20 @@ public final class Cache4jCache implements Cache {
 
     private static final Logger log = LoggerFactory.getLogger(Cache4jCache.class);
 
+    private final String name;
     private final StrategyCache4j<Object, Object> delegate;
+
+    /**
+     * 按 namespace 查当前策略。
+     *
+     * <p>每次操作都现查一次，而不是构造时把策略绑死——这样运行期调整配置
+     * （改库里的策略行）才有机会生效。</p>
+     *
+     * <p>这里用函数而不是 {@code CacheStrategyReader} 这个具体类：
+     * 本类只需要"按名字给策略"这一个能力，依赖具体类既没必要，
+     * 也让单元测试必须搭出整条 provider 链才能跑。</p>
+     */
+    private final Function<String, CacheStrategy> strategyLookup;
 
     /**
      * 把一个已绑定策略的 cache4j 门面包装成 Spring 的 {@link Cache}。
@@ -70,15 +86,30 @@ public final class Cache4jCache implements Cache {
      * <p>只是包装，不复制状态：底层共享同一个缓存实例，所以这里多包几层
      * 也不会多出几份本地缓存。</p>
      *
-     * @param delegate 已绑定策略的缓存门面
+     * @param delegate       已绑定策略的缓存门面
+     * @param strategyLookup 按 namespace 查当前策略；生产上通常传
+     *                       {@code cacheStrategyReader::namespaceOf}
      */
-    public Cache4jCache(StrategyCache4j<Object, Object> delegate) {
+    public Cache4jCache(String name, StrategyCache4j<Object, Object> delegate,
+                        Function<String, CacheStrategy> strategyLookup
+    ) {
+        this.name = name;
         this.delegate = delegate;
+        this.strategyLookup = Objects.requireNonNull(strategyLookup, "strategyLookup");
+    }
+
+    /**
+     * 取本缓存当前生效的策略。
+     *
+     * @return 策略快照的源头；每次调用都重新问一次
+     */
+    private CacheStrategy currentStrategy() {
+        return strategyLookup.apply(getName());
     }
 
     @Override
     public String getName() {
-        return delegate.getCacheStrategy().namespace();
+        return this.name;
     }
 
     @Override
@@ -88,7 +119,8 @@ public final class Cache4jCache implements Cache {
 
     @Override
     public ValueWrapper get(Object key) {
-        Lookup<Object> lookup = delegate.lookup(key);
+        CacheStrategy cacheStrategy = currentStrategy();
+        Lookup<Object> lookup = delegate.lookup(key, cacheStrategy);
         if (!lookup.isHit()) {
             // Negative 与 Miss 对 Spring 都是"没有可用值"
             return null;
@@ -99,7 +131,8 @@ public final class Cache4jCache implements Cache {
 
     @Override
     public <T> T get(Object key, Class<T> type) {
-        Lookup<Object> lookup = delegate.lookup(key);
+        CacheStrategy cacheStrategy = currentStrategy();
+        Lookup<Object> lookup = delegate.lookup(key, cacheStrategy);
         if (!lookup.isHit()) {
             return null;
         }
@@ -117,22 +150,25 @@ public final class Cache4jCache implements Cache {
 
     @Override
     public <T> T get(Object key, Callable<T> valueLoader) {
+        CacheStrategy cacheStrategy = currentStrategy();
         // delegate.get 返回的是 Lookup（三态 + 版本），Spring 这边只要值
-        Lookup<Object> loaded = delegate.get(key, new CallableSupplier<>(key, valueLoader));
+        Lookup<Object> loaded = delegate.get(key, new CallableSupplier<>(key, valueLoader), cacheStrategy);
         //noinspection unchecked
         return (T) loaded.optional().orElse(null);
     }
 
     @Override
     public void put(Object key, Object value) {
-        delegate.put(key, value);
+        CacheStrategy cacheStrategy = currentStrategy();
+        delegate.put(key, value, cacheStrategy);
     }
 
     @Override
     public ValueWrapper putIfAbsent(Object key, Object value) {
+        CacheStrategy cacheStrategy = currentStrategy();
         // 交给 delegate 的条件写：真正的原子语义在它背后（中央走单条 Lua 脚本）。
         // 早先这里自己拼 lookup + put，两步之间的窗口会让并发调用都判成"不存在"。
-        Lookup<Object> existing = delegate.putIfAbsent(key, value);
+        Lookup<Object> existing = delegate.putIfAbsent(key, value, cacheStrategy);
         if (existing.isMiss()) {
             // 没拿到旧值 = 我们写进去了，与 Spring 的返回 null 语义一致
             return null;
@@ -143,15 +179,17 @@ public final class Cache4jCache implements Cache {
 
     @Override
     public void evict(Object key) {
-        delegate.evict(key);
+        CacheStrategy cacheStrategy = currentStrategy();
+        delegate.evict(key, cacheStrategy);
     }
 
     @Override
     public void clear() {
+        CacheStrategy cacheStrategy = currentStrategy();
         // 清空 namespace 是合法业务操作（@CacheEvict 不给 key 就是它），
         // 但影响面是整个 namespace，日志留一条便于事后定位
         log.debug("[spring-cache]-clear namespace={}", getName());
-        delegate.clear();
+        delegate.clear(cacheStrategy);
     }
 
     /**

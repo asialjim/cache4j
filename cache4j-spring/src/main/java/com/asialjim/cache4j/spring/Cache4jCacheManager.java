@@ -93,7 +93,7 @@ public final class Cache4jCacheManager implements CacheManager {
             log.debug("[{}]-{}-{}", "Spring缓存管理器", "获取缓存", "namespace=" + n + "（首次，创建 Cache 实例）");
             CacheStrategy cacheStrategy = this.cacheStrategyReader.namespaceOf(n);
             Cache4jImpl<Object, Object> cache = new Cache4jImpl<>(cacheStrategy, keyEncoder, staticLocalCacheProvider, dynamicLocalCacheProvider, centralCache4jProvider);
-            return new Cache4jCache(cache);
+            return new Cache4jCache(n, cache, cacheStrategyReader::namespaceOf);
         });
     }
 

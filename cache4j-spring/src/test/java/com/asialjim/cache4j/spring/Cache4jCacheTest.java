@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,7 +42,9 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class Cache4jCacheTest {
 
-    /** 最小可用的内存门面，只为验证桥接语义。 */
+    /**
+     * 最小可用的内存门面，只为验证桥接语义。
+     */
     private static final class FakeCache implements StrategyCache4j<Object, Object> {
         private final CacheStrategy strategy;
         private final Map<Object, Object> values = new HashMap<>();
@@ -109,11 +112,23 @@ class Cache4jCacheTest {
         CacheStrategyProperty p = new CacheStrategyProperty();
         p.setNamespace("demo");
         p.setLocalStrategy("STATIC");
+        p.setLocalTtl(120L);
+        p.setCentralTtl(600L);
         return p.cacheStrategy();
     }
 
+    /**
+     * 固定的策略查找函数：永远返回同一份策略。
+     *
+     * <p>{@link Cache4jCache} 每次操作都会问一次当前策略（好让运行期调整能生效），
+     * 这些用例只验证 Spring 语义的映射，策略固定即可。</p>
+     */
+    private static Function<String, CacheStrategy> fixedReader() {
+        return namespace -> strategy();
+    }
+
     private static Cache newCache() {
-        return new Cache4jCache(new FakeCache(strategy()));
+        return new Cache4jCache("demo", new FakeCache(strategy()), fixedReader());
     }
 
     @Test
@@ -139,7 +154,7 @@ class Cache4jCacheTest {
     void negativeMapsToNull() {
         FakeCache delegate = new FakeCache(strategy());
         delegate.negatives.add("ghost");
-        Cache cache = new Cache4jCache(delegate);
+        Cache cache = new Cache4jCache("demo", delegate, fixedReader());
 
         assertNull(cache.get("ghost"), "Spring 只有两态，Negative 也只能表现为 null");
         assertTrue(delegate.lookup("ghost", strategy()).isNegative(), "底层语义不能被抹平，否则无从排查防穿透是否生效");
@@ -229,7 +244,7 @@ class Cache4jCacheTest {
     @Test
     @DisplayName("unwrap 暴露底层门面，便于取统计")
     void unwrapReturnsDelegate() {
-        Cache4jCache cache = new Cache4jCache(new FakeCache(strategy()));
+        Cache4jCache cache = new Cache4jCache("demo", new FakeCache(strategy()), fixedReader());
         assertInstanceOf(StrategyCache4j.class, cache.unwrap());
     }
 }
