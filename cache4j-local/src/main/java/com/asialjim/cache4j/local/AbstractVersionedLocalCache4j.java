@@ -163,6 +163,24 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
         return optOrElse(t,other);
     }
 
+    /**
+     * 把调用方指定的版本记进本地版本表。
+     *
+     * <p>与"读时顺手记版本"不同：这里的版本来自中央的写入返回值，
+     * 是这份值<b>真实对应的</b>版本，不是查出来的。
+     *
+     * <p>只写表、不碰副本——副本由各策略自己决定写不写。</p>
+     *
+     * @param key      逻辑 key
+     * @param revision 版本号
+     * @param strategy 策略
+     */
+    protected void recordVersion(String key, long revision, CacheStrategy strategy) {
+        keyVersionMap(strategy).put(key, revision);
+        LOGGER.debug("[{}]-{}-{}", "版本对账", "记版本",
+                "ns=" + strategy.namespace() + " key=" + key + " version=" + revision);
+    }
+
     private BoundedMap4j<String, Long> keyVersionMap(CacheStrategy strategy) {
         int intExact = Math.toIntExact(optOrElse(strategy.localMaxSize(),1_000L));
         return strategyKeyVersionMap.computeIfAbsent(strategy.namespace(), s -> this.newVersionMap(intExact));

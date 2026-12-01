@@ -81,20 +81,62 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
     }
 
     @Override
-    public V get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
-        Lookup<V> local = lookup(key, strategySnapshot);
+    public Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
+        return getWithRevision(key,
+                valueLoader == null ? null : () -> Lookup.hit(null, valueLoader.get()),
+                strategySnapshot);
+    }
+
+    /**
+     * 读，回源通道带版本。
+     *
+     * <p>STATIC 未命中就回填（含负副本），保证下一次读命中。
+     * 版本优先用回源方给的——与 {@code putWithRevision} 用的是同一个入口，
+     * 所以"回源写入"和"调用方写入"在版本来源上不会分叉。</p>
+     *
+     * @param key      key
+     * @param loader   回源动作
+     * @param strategy 策略
+     * @return 三态结果
+     */
+    @Override
+    public Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> loader, CacheStrategy strategy) {
+        Lookup<V> local = lookup(key, strategy);
         if (!local.isMiss()) {
-            return local.optional().orElse(null);
+            return local;
         }
-        V value = valueLoader == null ? null : valueLoader.get();
-        // STATIC：未命中就回填（含负副本），保证下一次读命中
-        Cache4jKey versioned = versioned(key, strategySnapshot);
-        if (value == null) {
-            store.storeNegative(versioned);
+        if (loader == null) {
+            return Lookup.miss();
+        }
+        Lookup<V> loaded = loader.get();
+        Long revision = versionOf(loaded);
+        if (revision != null && revision > 0L) {
+            putWithRevision(key, loaded.optional().orElse(null), revision, strategy);
         } else {
-            store.store(versioned, value);
+            Cache4jKey versioned = versioned(key, strategy);
+            if (loaded.optional().isEmpty()) {
+                store.storeNegative(versioned);
+            } else {
+                store.store(versioned, loaded.optional().orElse(null));
+            }
         }
-        return value;
+        return loaded;
+    }
+
+    /**
+     * 取三态结果里的版本号。
+     *
+     * @param lookup 三态结果
+     * @return 版本；未知时为 {@code null}
+     */
+    private static <V> Long versionOf(Lookup<V> lookup) {
+        if (lookup instanceof Lookup.Hit<V> hit) {
+            return hit.version();
+        }
+        if (lookup instanceof Lookup.Negative<V> negative) {
+            return negative.version();
+        }
+        return null;
     }
 
     @Override
@@ -105,6 +147,30 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
             store.storeNegative(versioned);
         } else {
             store.store(versioned, value);
+        }
+    }
+
+    /**
+     * 用中央给的版本写本地。
+     *
+     * <p>本实现把版本拼进 {@code localKey}——版本一变 key 就变，旧副本自然不命中。
+     * 所以这里必须用<b>给定的</b> revision 去拼，而不是走 {@code versioned(...)}
+     * 再去查一次：查出来的可能是别的节点刚写的新版本，与这次写入的值并不对应。</p>
+     *
+     * @param key      key
+     * @param value    值；{@code null} 表示负副本
+     * @param revision 中央写入产生的版本
+     * @param strategy 策略
+     */
+    @Override
+    public void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        recordVersion(key.key(), revision, strategy);
+        Cache4jKey given = new Cache4jKey(key.namespace(), key.key(),
+                Cache4jKeyVersion.defaultValueOf(key.key(), () -> revision));
+        if (value == null) {
+            store.storeNegative(given);
+        } else {
+            store.store(given, value);
         }
     }
 

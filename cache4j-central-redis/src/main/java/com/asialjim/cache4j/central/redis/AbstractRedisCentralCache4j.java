@@ -72,18 +72,20 @@ public abstract class AbstractRedisCentralCache4j<V> extends AbstractCentralCach
     }
 
     @Override
-    protected void writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
+    protected long writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
         String dataKey = LAYOUT.dataKey(key);
         String revisionKey = LAYOUT.revisionKey(key.namespace());
         String revisionField = LAYOUT.revisionField(key);
-        if (value == null) {
-            client.writeNegative(dataKey, ttlSeconds, revisionKey, revisionField);
-        } else {
-            client.write(dataKey, value, ttlSeconds, revisionKey, revisionField);
-        }
+        // Lua 脚本在一次往返里同时写数据与版本，并返回本次的版本号。
+        // 把它原样往上交：调用方要用它来写本地副本，保证"值与版本同源"。
+        long revision = value == null
+                ? client.writeNegative(dataKey, ttlSeconds, revisionKey, revisionField)
+                : client.write(dataKey, value, ttlSeconds, revisionKey, revisionField);
         LOGGER.debug("[{}]-{}-{}", "Redis中央缓存", "写RAW",
                 (value == null ? "负副本" : "正副本")
-                        + " ns=" + key.namespace() + " key=" + key.localKey() + " ttl=" + ttlSeconds + "s");
+                        + " ns=" + key.namespace() + " key=" + key.localKey()
+                        + " ttl=" + ttlSeconds + "s rev=" + revision);
+        return revision;
     }
 
     @Override

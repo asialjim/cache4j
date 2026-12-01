@@ -62,7 +62,7 @@ class CentralSingleFlightTest {
                         loads.incrementAndGet();
                         sleep(150L);
                         return "v";
-                    }, strategy());
+                    }, strategy()).optional().orElse(null);
                     synchronized (results) {
                         results.add(v);
                     }
@@ -129,7 +129,7 @@ class CentralSingleFlightTest {
         String v = cache.get(key("a"), () -> {
             loads.incrementAndGet();
             return "from-source";
-        }, strategy());
+        }, strategy()).optional().orElse(null);
 
         assertEquals("cached", v);
         assertEquals(0, loads.get(), "命中时不该回源");

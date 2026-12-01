@@ -18,6 +18,8 @@ package com.asialjim.cache4j.coordination;
 
 import lombok.extern.slf4j.Slf4j;
 
+import com.asialjim.cache4j.Lookup;
+
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -68,7 +70,7 @@ public final class LocalSingleFlight<K, V> implements SingleFlight<K, V> {
     /**
      * 正在加载中的 key。key 存在即表示"有人正在为它回源"。
      */
-    private final ConcurrentHashMap<K, CompletableFuture<Optional<V>>> inflight = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<K, CompletableFuture<Lookup<V>>> inflight = new ConcurrentHashMap<>();
 
     /**
      * 等待他人结果的最长时间（毫秒）。
@@ -86,16 +88,16 @@ public final class LocalSingleFlight<K, V> implements SingleFlight<K, V> {
     }
 
     @Override
-    public Optional<V> once(K key, Supplier<Optional<V>> loader) {
+    public Lookup<V> once(K key, Supplier<Lookup<V>> loader) {
         if (key == null || loader == null) {
-            return loader == null ? Optional.empty() : loader.get();
+            return loader == null ? Lookup.miss() : loader.get();
         }
 
-        CompletableFuture<Optional<V>> mine = new CompletableFuture<>();
-        CompletableFuture<Optional<V>> existing = inflight.putIfAbsent(key, mine);
+        CompletableFuture<Lookup<V>> mine = new CompletableFuture<>();
+        CompletableFuture<Lookup<V>> existing = inflight.putIfAbsent(key, mine);
         if (existing != null) {
             // 抢占失败：别人已经在为这个 key 回源了，等它的结果即可
-            Optional<Optional<V>> shared = await(key, existing);
+            Optional<Lookup<V>> shared = await(key, existing);
             //noinspection OptionalIsPresent
             if (shared.isPresent()) {
                 return shared.get();
@@ -105,7 +107,7 @@ public final class LocalSingleFlight<K, V> implements SingleFlight<K, V> {
         }
 
         try {
-            Optional<V> loaded = loader.get();
+            Lookup<V> loaded = loader.get();
             mine.complete(loaded);
             return loaded;
         } catch (RuntimeException e) {
@@ -134,7 +136,7 @@ public final class LocalSingleFlight<K, V> implements SingleFlight<K, V> {
      * @param future 他人的占位
      * @return 结果；{@link Optional#empty()} 表示等待超时或抢占者失败
      */
-    private Optional<Optional<V>> await(K key, CompletableFuture<Optional<V>> future) {
+    private Optional<Lookup<V>> await(K key, CompletableFuture<Lookup<V>> future) {
         try {
             return Optional.ofNullable(future.get(waitTimeoutMillis, TimeUnit.MILLISECONDS));
         } catch (TimeoutException e) {

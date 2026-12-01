@@ -72,8 +72,11 @@ public class UnUsableCentralCache4j<V> extends AbstractCentralCache4j<V> {
     }
 
     @Override
-    protected void writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
+    protected long writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy) {
         log.debug("[{}]-{}-{}", "中央缓存", "写RAW", "未提供中央缓存，忽略");
+        // 返回 0 = "没有产生版本"。上层据此不会更新本地副本，
+        // 与"中央写失败"走同一条路径——没中央时本地也不该留副本。
+        return 0L;
     }
 
     @Override

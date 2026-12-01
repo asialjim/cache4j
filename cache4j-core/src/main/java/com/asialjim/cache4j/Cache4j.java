@@ -28,7 +28,21 @@ public interface Cache4j<K, V> {
     String name();
 
 
-    V get(K key, Supplier<V> valueLoader);
+    /**
+     * 读，未命中时回源。
+     *
+     * <h2>为什么返回 {@link Lookup} 而不是裸值</h2>
+     * <p>回源有三种结论：读到值、确认不存在、以及没回源。返回裸值只能表达两种
+     * （值和 {@code null}），"确认不存在"与"没取到"就分不开了——而前者要用来写负副本防穿透。</p>
+     *
+     * <p>另外 {@code Lookup} 带着版本号，调用方需要时可以直接拿，取裸值用
+     * {@code lookup.optional().orElse(null)} 即可，不会比原来麻烦。</p>
+     *
+     * @param key         key
+     * @param valueLoader 回源动作；{@code null} 表示不许回源
+     * @return 三态结果
+     */
+    Lookup<V> get(K key, Supplier<V> valueLoader);
 
     /**
      * 读取缓存，不回源。

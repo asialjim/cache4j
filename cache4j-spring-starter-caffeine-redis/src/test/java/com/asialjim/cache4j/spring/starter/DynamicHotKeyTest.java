@@ -83,7 +83,7 @@ class DynamicHotKeyTest {
 
         assertTrue(cache.lookup(key("cold"), strategy).isMiss(), "冷 key 不该有本地副本");
 
-        assertEquals("v", cache.get(key("cold"), () -> "v", strategy), "get 应回源");
+        assertEquals("v", cache.get(key("cold"), () -> "v", strategy).optional().orElse(null), "get 应回源");
         assertTrue(cache.lookup(key("cold"), strategy).isMiss(),
                 "冷 key 即使 get 过也不该回填——回填是热点的特权");
     }
@@ -102,7 +102,7 @@ class DynamicHotKeyTest {
         assertTrue(cache.hot("t", strategy), "读够次数后应升热，实际读了 " + reads + " 次");
         assertTrue(reads >= 50, "升热门槛约等于 阈值 × 窗口秒数 = 50，实测 " + reads);
 
-        assertEquals("v", cache.get(key("t"), () -> "v", strategy));
+        assertEquals("v", cache.get(key("t"), () -> "v", strategy).optional().orElse(null));
         Lookup<String> lookup = cache.lookup(key("t"), strategy);
         assertTrue(lookup.isHit(), "热 key 的读路径应回填本地");
         assertEquals("v", lookup.optional().orElse(null));

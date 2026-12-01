@@ -207,25 +207,71 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     }
 
     @Override
-    public final V get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
+    public final Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
+        return getWithRevision(key,
+                valueLoader == null ? null : () -> Lookup.hit(null, valueLoader.get()),
+                strategy);
+    }
+
+    /**
+     * 读，回源通道带版本。
+     *
+     * <p>频次统计仍然只发生在 {@link #read} 里（一次读算一次），
+     * 与下面回源拿到的版本无关——版本是"这份值是哪一版"，频次是"这个 key 被读了几次"，
+     * 两件事互不干扰。</p>
+     *
+     * <p>回源结果带版本时用 {@link #putWithRevision} 落本地（版本与值同源）；
+     * 不带版本（调用方也不知道）才退回 {@code versioned} 自己算。</p>
+     *
+     * @param key      key
+     * @param loader   回源动作
+     * @param strategy 策略
+     * @return 三态结果
+     */
+    @Override
+    public final Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> loader, CacheStrategy strategy) {
         Read4j<V> result = read(key, strategy);
         if (!result.lookup().isMiss()) {
             // 正命中 / 负命中都直接返回，不回源也不回填
-            return result.lookup().optional().orElse(null);
+            return result.lookup();
         }
-
-        V value = valueLoader == null ? null : valueLoader.get();
+        if (loader == null) {
+            return Lookup.miss();
+        }
+        Lookup<V> loaded = loader.get();
 
         // 用 read 带出来的准入结论决定是否落本地——不再调 access（那会把一次读算成两次频次）
         if (result.admitted()) {
-            Cache4jKey versioned = versioned(key, strategy);
-            if (value == null) {
-                storeNegative(versioned);
+            Long revision = versionOf(loaded);
+            if (revision != null && revision > 0L) {
+                putWithRevision(key, loaded.optional().orElse(null), revision, strategy);
             } else {
-                store(versioned, value);
+                // 调用方也不知道版本：自己算一个，至少让对账有个依据
+                Cache4jKey versioned = versioned(key, strategy);
+                if (loaded.optional().isEmpty()) {
+                    storeNegative(versioned);
+                } else {
+                    store(versioned, loaded.optional().orElse(null));
+                }
             }
         }
-        return value;
+        return loaded;
+    }
+
+    /**
+     * 取三态结果里的版本号。
+     *
+     * @param lookup 三态结果
+     * @return 版本；{@code Miss} 或版本未知时为 {@code null}
+     */
+    private static <V> Long versionOf(Lookup<V> lookup) {
+        if (lookup instanceof Lookup.Hit<V> hit) {
+            return hit.version();
+        }
+        if (lookup instanceof Lookup.Negative<V> negative) {
+            return negative.version();
+        }
+        return null;
     }
 
     /**
@@ -258,6 +304,38 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      *
      * <p>因此这里显式留空并声明 {@code final}——避免子类"顺手实现"出一个违反策略语义的写入。</p>
      */
+    /**
+     * 用中央给的版本写本地，但<b>先判这个 key 是否该占本地空间</b>。
+     *
+     * <p>DYNAMIC 的规矩是"只有热点才进本地"。写路径不产生读频次，所以这里用
+     * {@link #hot} 做纯查询——它只看该 key 当前是否已在热集合里，不累加计数，
+     * 也不推进窗口。</p>
+     *
+     * <p>冷 key 直接返回：既不写版本表也不写副本。版本表跟着副本走，
+     * 没有副本的 key 留一条版本记录，只会让对账时多比对一堆永远不会命中的条目。</p>
+     *
+     * @param key      key
+     * @param value    值；{@code null} 表示负副本
+     * @param revision 中央写入产生的版本
+     * @param strategy 策略
+     */
+    @Override
+    public void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        if (!hot(key.key(), strategy)) {
+            LOGGER.debug("[{}]-{}-{}", "热key判定", "写路径跳过",
+                    "ns=" + strategy.namespace() + " key=" + key.key() + " 未升热,不占本地");
+            return;
+        }
+        recordVersion(key.key(), revision, strategy);
+        Cache4jKey given = new Cache4jKey(key.namespace(), key.key(),
+                Cache4jKeyVersion.defaultValueOf(key.key(), () -> revision));
+        if (value == null) {
+            storeNegative(given);
+        } else {
+            store(given, value);
+        }
+    }
+
     @Override
     public final void putSync(Cache4jKey key, V value, CacheStrategy strategy) {
         // DYNAMIC：写不落本地。需要 read-your-write 请用 STATIC 策略。

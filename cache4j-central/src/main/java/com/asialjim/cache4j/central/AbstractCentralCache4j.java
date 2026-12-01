@@ -87,47 +87,55 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         }, Lookup.miss());
     }
 
+    /**
+     * 读，未命中时回源，并把写入产生的版本一起带出来。
+     *
+     * <p>回源走请求合并：同一个 key 只有一个线程真正去数据源，其余线程等它的结果，
+     * 数据源在热点 key 失效的瞬间只会被问一次。</p>
+     */
     @Override
-    public final V get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
+    public final Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
         Lookup<V> lookup = lookup(key, strategy);
         if (!lookup.isMiss()) {
             // 命中（含负副本）直接返回，不再回源
-            return lookup.optional().orElse(null);
+            return lookup;
         }
         if (valueLoader == null) {
-            return null;
+            return Lookup.miss();
         }
-        // 未命中：交给单飞合并同一 key 上的并发回源。
-        // 抢到的那一个线程做「双检 + 回源 + 写回」，其余线程直接复用它的结果——
-        // 数据源在热点 key 失效的瞬间只会被问一次，而不是被并发问 N 次。
-        Optional<V> loaded = singleFlight.once(key.centralKey(), () -> loadAndFill(key, valueLoader, strategy));
-        return loaded.orElse(null);
+        return singleFlight.once(key.centralKey(), () -> loadAndFill(key, valueLoader, strategy));
     }
 
     /**
-     * 双检后回源，并把结果写回中央。
+     * 双检后回源，把结果写回中央，并带回这次写入产生的版本。
      *
      * <p>双检是必要的：排队等单飞的过程中，前一个抢占者可能已经把值写进去了，
-     * 这时再回源一次纯属浪费。等锁后重查一遍，能省掉这部分重复回源。</p>
+     * 这时再回源一次纯属浪费。</p>
      *
      * @param key         key
      * @param valueLoader 回源动作
      * @param strategy    策略
-     * @return 回源结果；空表示确认不存在
+     * @return 带版本的三态结果
      */
-    private Optional<V> loadAndFill(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
+    private Lookup<V> loadAndFill(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
         Lookup<V> again = lookup(key, strategy);
         if (!again.isMiss()) {
-            return again.optional();
+            // 双检命中：人家已经写进去了，直接用它那一版
+            return again;
         }
         V value = valueLoader.get();
+        long revision = putAndGetRevision(key, value, strategy);
+        if (revision == 0L) {
+            // 中央没写成功（failOpen 降级）：版本未知。值仍交出，但 0 就是
+            // "别拿它去写本地"的信号——中央都没落下去，本地不该留副本。
+            return value == null ? Lookup.negative(0L) : Lookup.hit(0L, value);
+        }
         if (log.isDebugEnabled()) {
             log.debug("[{}]-{}-{}", "中央缓存", "回源",
-                    "ns=" + key.namespace() + " key=" + key.localKey() + " 结果=" + (value == null ? "空" : "非空"));
+                    "ns=" + key.namespace() + " key=" + key.localKey()
+                            + " 结果=" + (value == null ? "空" : "非空") + " rev=" + revision);
         }
-        // 回源结果写回中央：下一次其它节点/本节点的请求就不必再穿透
-        put(key, value, strategy);
-        return Optional.ofNullable(value);
+        return value == null ? Lookup.negative(revision) : Lookup.hit(revision, value);
     }
 
     @Override
@@ -138,8 +146,21 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
 
     @Override
     public final void putSync(Cache4jKey key, V value, CacheStrategy strategy) {
+        putAndGetRevision(key, value, strategy);
+    }
+
+    /**
+     * 同步写入并返回版本。
+     *
+     * <p>中央不可用时按 {@code failOpen} 降级，返回 {@code 0} 而不是抛异常。
+     * 这个 {@code 0} 是有意义的信号：调用方据此<b>不要</b>更新本地副本——
+     * 中央都没写成功，本地却更新了，就会出现"只有本节点能看到的新值"，
+     * 而这恰恰是双写不一致最难排查的一种。</p>
+     */
+    @Override
+    public final long putAndGetRevision(Cache4jKey key, V value, CacheStrategy strategy) {
         long ttlSeconds = CentralTtl4j.ttlSeconds(value, strategy);
-        guardVoid(strategy, () -> writeRaw(key, value, ttlSeconds, strategy));
+        return guard(strategy, () -> writeRaw(key, value, ttlSeconds, strategy), 0L);
     }
 
     @Override
@@ -174,7 +195,7 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
      * @param ttlSeconds 存活时长（秒）；{@link CentralTtl4j#NO_EXPIRY} 表示不设过期
      * @param strategy   策略
      */
-    protected abstract void writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy);
+    protected abstract long writeRaw(Cache4jKey key, V value, long ttlSeconds, CacheStrategy strategy);
 
     /**
      * 异步写一条。

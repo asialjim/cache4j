@@ -16,12 +16,12 @@
 
 package com.asialjim.cache4j.coordination;
 
+import com.asialjim.cache4j.Lookup;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,16 +45,16 @@ class LocalSingleFlightTest {
         int threads = 16;
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(threads);
-        List<Optional<String>> results = new ArrayList<>();
+        List<Lookup<String>> results = new ArrayList<>();
 
         for (int i = 0; i < threads; i++) {
             new Thread(() -> {
                 try {
                     start.await();
-                    Optional<String> got = flight.once("hot", () -> {
+                    Lookup<String> got = flight.once("hot", () -> {
                         loads.incrementAndGet();
                         sleep(150L);
-                        return Optional.of("v");
+                        return Lookup.hit(1L, "v");
                     });
                     synchronized (results) {
                         results.add(got);
@@ -72,7 +72,7 @@ class LocalSingleFlightTest {
 
         assertEquals(1, loads.get(), "同一 key 的 16 个并发请求只应该回源 1 次");
         assertEquals(threads, results.size());
-        results.forEach(r -> assertEquals(Optional.of("v"), r, "所有等待者都应拿到同一个结果"));
+        results.forEach(r -> assertEquals("v", r.optional().orElse(null), "所有等待者都应拿到同一个结果"));
         assertEquals(0, flight.inflightCount(), "全部完成后不该留下占位");
     }
 
@@ -81,22 +81,22 @@ class LocalSingleFlightTest {
     void differentKeysDoNotBlockEachOther() throws Exception {
         LocalSingleFlight<String, String> flight = new LocalSingleFlight<>();
         CountDownLatch firstStarted = new CountDownLatch(1);
-        AtomicReference<Optional<String>> second = new AtomicReference<>();
+        AtomicReference<Lookup<String>> second = new AtomicReference<>();
 
         Thread slow = new Thread(() -> flight.once("slow", () -> {
             firstStarted.countDown();
             sleep(800L);
-            return Optional.of("slow-v");
+            return Lookup.hit(1L, "slow-v");
         }));
         slow.start();
         assertTrue(firstStarted.await(2, java.util.concurrent.TimeUnit.SECONDS));
 
         // slow 还在加载中，此时另一个 key 必须能立刻完成
         long begin = System.nanoTime();
-        second.set(flight.once("fast", () -> Optional.of("fast-v")));
+        second.set(flight.once("fast", () -> Lookup.hit(1L, "fast-v")));
         long costMillis = (System.nanoTime() - begin) / 1_000_000L;
 
-        assertEquals(Optional.of("fast-v"), second.get());
+        assertEquals("fast-v", second.get().optional().orElse(null));
         assertTrue(costMillis < 400L,
                 "不同 key 不该被阻塞，实际耗时 " + costMillis + "ms（slow 还要 ~800ms）");
         slow.join(3_000L);
@@ -137,11 +137,11 @@ class LocalSingleFlightTest {
         assertEquals(threads, failures.get(), "所有等待者都应收到同一个异常");
 
         // 异常不留存：下一次调用会重新执行 loader，并拿到这次的结果
-        Optional<String> recovered = flight.once("bad", () -> {
+        Lookup<String> recovered = flight.once("bad", () -> {
             attempts.incrementAndGet();
-            return Optional.of("recovered");
+            return Lookup.hit(1L, "recovered");
         });
-        assertEquals(Optional.of("recovered"), recovered,
+        assertEquals("recovered", recovered.optional().orElse(null),
                 "上次的异常不该被缓存下来，应重新执行 loader 并返回新结果");
         assertEquals(2, attempts.get(), "异常之后的下一次调用应重新执行 loader");
     }
@@ -156,19 +156,19 @@ class LocalSingleFlightTest {
         Thread slow = new Thread(() -> flight.once("stuck", () -> {
             firstStarted.countDown();
             sleep(2_000L);
-            return Optional.of("slow-v");
+            return Lookup.hit(1L, "slow-v");
         }));
         slow.start();
         assertTrue(firstStarted.await(2, java.util.concurrent.TimeUnit.SECONDS));
 
         long begin = System.nanoTime();
-        Optional<String> got = flight.once("stuck", () -> {
+        Lookup<String> got = flight.once("stuck", () -> {
             loads.incrementAndGet();
-            return Optional.of("own-v");
+            return Lookup.hit(1L, "own-v");
         });
         long costMillis = (System.nanoTime() - begin) / 1_000_000L;
 
-        assertEquals(Optional.of("own-v"), got, "超时后应自己加载并返回自己的结果");
+        assertEquals("own-v", got.optional().orElse(null), "超时后应自己加载并返回自己的结果");
         assertEquals(1, loads.get());
         assertTrue(costMillis < 1_000L,
                 "超时后必须立刻降级，实际耗时 " + costMillis + "ms（抢占者还要 ~2000ms）");
@@ -179,8 +179,8 @@ class LocalSingleFlightTest {
     @DisplayName("空结果与结果为空是两回事")
     void emptyResultIsDistinct() {
         LocalSingleFlight<String, String> flight = new LocalSingleFlight<>();
-        assertTrue(flight.once("absent", Optional::empty).isEmpty(),
-                "回源确认不存在时返回空 Optional，而不是 null");
+        assertTrue(flight.once("absent", Lookup::miss).isMiss(),
+                "回源没有结果时返回 Miss，而不是 null");
         assertEquals(0, flight.inflightCount());
     }
 
@@ -188,8 +188,8 @@ class LocalSingleFlightTest {
     @DisplayName("loader 为 null 时不抛异常")
     void nullLoaderIsTolerated() {
         LocalSingleFlight<String, String> flight = new LocalSingleFlight<>();
-        assertTrue(flight.once("k", null).isEmpty());
-        assertFalse(!flight.once(null, Optional::empty).isEmpty(), "key 为 null 也应安全退化");
+        assertTrue(flight.once("k", null).isMiss());
+        assertTrue(flight.once(null, Lookup::miss).isMiss(), "key 为 null 也应安全退化");
     }
 
     private static void sleep(long millis) {

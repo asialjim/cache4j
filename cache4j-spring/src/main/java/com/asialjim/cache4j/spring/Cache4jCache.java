@@ -117,9 +117,10 @@ public final class Cache4jCache implements Cache {
 
     @Override
     public <T> T get(Object key, Callable<T> valueLoader) {
-        Object value = delegate.get(key, new CallableSupplier<>(key, valueLoader));
+        // delegate.get 返回的是 Lookup（三态 + 版本），Spring 这边只要值
+        Lookup<Object> loaded = delegate.get(key, new CallableSupplier<>(key, valueLoader));
         //noinspection unchecked
-        return (T) value;
+        return (T) loaded.optional().orElse(null);
     }
 
     @Override

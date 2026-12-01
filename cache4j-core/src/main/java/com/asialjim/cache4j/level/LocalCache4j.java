@@ -17,7 +17,12 @@
 package com.asialjim.cache4j.level;
 
 import com.asialjim.cache4j.Cache4jKey;
+import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.StrategyCache4j;
+import com.asialjim.cache4j.strategy.CacheStrategy;
+
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * 本地缓存
@@ -25,4 +30,58 @@ import com.asialjim.cache4j.StrategyCache4j;
  */
 public interface LocalCache4j<V> extends StrategyCache4j<Cache4jKey, V> {
 
+    /**
+     * 用<b>指定的版本</b>写入本地。
+     *
+     * <h2>与普通 put 的差别</h2>
+     * <p>普通 {@code put} 的版本要自己找（查版本表、或从 key 上带），而本方法的版本是
+     * 调用方<b>刚从中央拿到的</b>——写中央与写本地用同一个版本，两者天然一致，
+     * 不会出现"旧值配新版本"这种对账时看不出来的错位。</p>
+     *
+     * <h2>写不写、写什么，由策略自己决定</h2>
+     * <table border="1">
+     *   <caption>三种策略的行为</caption>
+     *   <tr><th>策略</th><th>版本表</th><th>本地副本</th></tr>
+     *   <tr><td>{@code NONE}</td><td>不写</td><td>不写</td></tr>
+     *   <tr><td>{@code STATIC}</td><td>写</td><td>写</td></tr>
+     *   <tr><td>{@code DYNAMIC}</td><td>该 key 已热才写</td><td>该 key 已热才写</td></tr>
+     * </table>
+     *
+     * <p>这个判断放在本地实现里而不是编排层：编排层只知道"写完要更新本地"，
+     * 至于某个策略具体该怎么更新，那是策略自己的知识。</p>
+     *
+     * <p>{@code NONE} 连版本表都不写——它本来就不参与版本对账，
+     * 写一张永远用不上的表只是白白占内存。</p>
+     *
+     * @param key      key
+     * @param value    值；{@code null} 表示"确认不存在"
+     * @param revision 中央写入产生的版本号
+     * @param strategy 策略
+     */
+    default void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        // 默认不实现：NONE 这类不存副本的实现天然落到这里
+    }
+
+    /**
+     * 读，回源时把版本一起收下。
+     *
+     * <h2>为什么回源通道要带版本</h2>
+     * <p>本地回填写入的副本必须记住"是哪一版"，否则对账时无从判断新鲜度。
+     * 版本有两个来源：中央的读（{@code Lookup}）与中央的写（返回值）。
+     * 回源是一次读->写的过程，版本应当由<b>提供回源的那一方</b>传下来——
+     * 只有它知道这次读到的值对应哪一版。</p>
+     *
+     * <h2>版本缺失时怎么办</h2>
+     * <p>{@code Lookup.Hit} 的 {@code version} 允许为 {@code null}，表示调用方也不知道版本
+     * （比如业务自己传了个 loader）。这时实现方退回"自己想办法算版本"的老路，
+     * 而不是凭空编一个——编出来的版本会让对账彻底失去意义。</p>
+     *
+     * @param key      key
+     * @param valueLoader 回源动作，返回带版本的三态结果
+     * @param strategy 策略
+     * @return 回源结果
+     */
+    default Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> valueLoader, CacheStrategy strategy) {
+        return get(key, () -> Optional.ofNullable(valueLoader).map(Supplier::get).flatMap(Lookup::optional).orElse(null), strategy);
+    }
 }

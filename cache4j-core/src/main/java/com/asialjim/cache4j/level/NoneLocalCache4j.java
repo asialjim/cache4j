@@ -38,9 +38,20 @@ public record NoneLocalCache4j<V>() implements LocalCache4j<V> {
         return CacheStrategyProperty.noneLocalCacheStrategy;
     }
 
+    /**
+     * 读：自己不存任何东西，直接把回源结果透出去。
+     *
+     * <p>返回 {@code Miss} 而不是"带空值的 Hit"：NONE 策略没有本地副本，
+     * 也就没有资格断言"这个 key 不存在"——那是回源方的结论，不是它的。</p>
+     */
     @Override
-    public V get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
-        return Objects.nonNull(valueLoader) ? valueLoader.get() : null;
+    public Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
+        if (Objects.isNull(valueLoader)) {
+            return Lookup.miss();
+        }
+        V value = valueLoader.get();
+        // 版本交给上层自己补：NONE 不存副本，也就无从知道这份值是哪一版
+        return Objects.isNull(value) ? Lookup.miss() : Lookup.hit(null, value);
     }
 
     @Override

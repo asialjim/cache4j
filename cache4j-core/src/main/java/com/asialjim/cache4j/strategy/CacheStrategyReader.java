@@ -96,7 +96,7 @@ public class CacheStrategyReader {
         return this.cacheStrategyCache.get(namespace, () -> {
             log.debug("[{}]-{}-{}", "策略读取器", "读取策略", "自举缓存未命中，回源数据源 namespace=" + namespace);
             return this.dataSource.propertyOf(namespace);
-        });
+        }).optional().orElse(null);
     }
 
     /**

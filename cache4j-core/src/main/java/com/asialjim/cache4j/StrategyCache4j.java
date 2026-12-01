@@ -43,12 +43,12 @@ public interface StrategyCache4j<K, V> extends Cache4j<K, V> {
         return getCacheStrategy().namespace();
     }
 
-    default V get(K key, Supplier<V> valueLoader) {
+    default Lookup<V> get(K key, Supplier<V> valueLoader) {
         CacheStrategy snapshot = getCacheStrategy().snapshot();
         return get(key, valueLoader, snapshot);
     }
 
-    V get(K key, Supplier<V> valueLoader, CacheStrategy strategySnapshot);
+    Lookup<V> get(K key, Supplier<V> valueLoader, CacheStrategy strategySnapshot);
 
     /**
      * 读取缓存，不回源数据源。

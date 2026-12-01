@@ -67,18 +67,59 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
     }
 
     @Override
-    public V get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
-        Lookup<V> lookup = this.lookup(key, strategySnapshot);
-        if (!lookup.isMiss())
-            // 命中（含负副本）直接返回，不再回源
-            return lookup.optional().orElse(null);
-        if (valueLoader == null)
-            return null;
+    public Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
+        return getWithRevision(key,
+                valueLoader == null ? null : () -> Lookup.hit(null, valueLoader.get()),
+                strategySnapshot);
+    }
 
-        V value = valueLoader.get();
-        // 回源结果写回中央：下一次其它节点/本节点的请求就不必再穿透
-        put(key, value, strategySnapshot);
-        return value;
+    /**
+     * 读，回源通道带版本。
+     *
+     * <p>STATIC 的规矩是"读到就存本地"，所以这里不做准入判定，直接回填。
+     * 版本优先用回源方给的——那是这份值真实对应的版本；
+     * 给不出才退回 {@code versioned} 自己算。</p>
+     *
+     * @param key      key
+     * @param loader   回源动作
+     * @param strategy 策略
+     * @return 三态结果
+     */
+    @Override
+    public Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> loader, CacheStrategy strategy) {
+        Lookup<V> lookup = this.lookup(key, strategy);
+        if (!lookup.isMiss()) {
+            // 命中（含负副本）直接返回，不再回源
+            return lookup;
+        }
+        if (loader == null) {
+            return Lookup.miss();
+        }
+        // 中央提供的
+        Lookup<V> loaded = loader.get();
+        Long revision = versionOf(loaded);
+        if (revision != null && revision > 0L) {
+            putWithRevision(key, loaded.optional().orElse(null), revision, strategy);
+        } else {
+            put(key, loaded.optional().orElse(null), strategy);
+        }
+        return loaded;
+    }
+
+    /**
+     * 取三态结果里的版本号。
+     *
+     * @param lookup 三态结果
+     * @return 版本；未知时为 {@code null}
+     */
+    private static <V> Long versionOf(Lookup<V> lookup) {
+        if (lookup instanceof Lookup.Hit<V> hit) {
+            return hit.version();
+        }
+        if (lookup instanceof Lookup.Negative<V> negative) {
+            return negative.version();
+        }
+        return null;
     }
 
     @Override
@@ -117,6 +158,27 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
         Long version = super.version(key.key(), strategySnapshot);
         LocalEntry<V> entry = new LocalEntry<>(version, strategySnapshot.expireAt(value), value);
         this.boundedMap4j.put(key.key(),entry);
+    }
+
+    /**
+     * 用中央给的版本写本地。
+     *
+     * <p>本实现把版本存在 {@link LocalEntry} 里，而不是拼进 map 的 key——
+     * 所以写的时候直接把 {@code revision} 放进 entry 即可，不需要重新查版本。</p>
+     *
+     * <p>版本表也要记：对账是拿"本地版本表"与"中央版本表"比，
+     * 只写副本不写表，下次对账会认为本地这个 key 版本未知（0），从而白回源一次。</p>
+     *
+     * @param key      key
+     * @param value    值；{@code null} 表示负副本
+     * @param revision 中央写入产生的版本
+     * @param strategy 策略
+     */
+    @Override
+    public void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        recordVersion(key.key(), revision, strategy);
+        LocalEntry<V> entry = new LocalEntry<>(revision, strategy.expireAt(value), value);
+        this.boundedMap4j.put(key.key(), entry);
     }
 
     @Override

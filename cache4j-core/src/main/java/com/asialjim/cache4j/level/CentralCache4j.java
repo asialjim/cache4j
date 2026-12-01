@@ -16,6 +16,11 @@
 
 package com.asialjim.cache4j.level;
 
+import com.asialjim.cache4j.Lookup;
+import com.asialjim.cache4j.strategy.CacheStrategy;
+
+import java.util.function.Supplier;
+
 import com.asialjim.cache4j.Cache4jKey;
 import com.asialjim.cache4j.StrategyCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
@@ -26,6 +31,45 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
  * @param <V>
  */
 public interface CentralCache4j<V> extends StrategyCache4j<Cache4jKey, V> {
+
+    /**
+     * 同步写入中央，并返回这次写入产生的版本号。
+     *
+     * <h2>为什么写要返回版本</h2>
+     * <p>写本地副本时必须知道"这份值是哪一版"。如果写完再单独去查一次版本，
+     * 中间可能已被别的节点写入了更新的版本——本地就会拿着旧值配新版本，
+     * 对账时自认为是对的，直到下一个周期才发现。</p>
+     *
+     * <p>让写入本身返回版本，是保证"值与其版本同源"的唯一办法。</p>
+     *
+     * <h2>为什么它一定同步</h2>
+     * <p>"拿到版本"这个需求本身就是同步的：异步写只返回一个未来，调用方此刻
+     * 并不知道最终落下去的是哪一版。所以本方法固定走同步写路径，
+     * 需要异步优化的场景用 {@code put}。</p>
+     *
+     * @param key      key
+     * @param value    值；{@code null} 表示"确认不存在"
+     * @param strategy 策略
+     * @return 写入产生的版本号；{@code 0} 表示中央不可用、已按 failOpen 降级
+     */
+    long putAndGetRevision(Cache4jKey key, V value, CacheStrategy strategy);
+
+    /**
+     * 读，未命中时回源，并把这次写入产生的版本一起带出来。
+     *
+     * <p>回源本身是一次读->写：查不到就去数据源取，取到了写回中央，写入会产生版本。
+     * 这个版本必须传出去——上层要拿它写本地副本，"值与版本同源"，对账才有可靠依据。</p>
+     *
+     * <p>并发下走请求合并：同一个 key 只有一个线程回源，其余复用它的结果。</p>
+     *
+     * @param key         key
+     * @param valueLoader 回源动作；{@code null} 表示不许回源
+     * @param strategy    策略
+     * @return 三态结果，命中时带版本
+     */
+    @Override
+    Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy);
+
     /**
      * 动态本地缓存生产商
      */

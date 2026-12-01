@@ -16,7 +16,8 @@
 
 package com.asialjim.cache4j.coordination;
 
-import java.util.Optional;
+import com.asialjim.cache4j.Lookup;
+
 import java.util.function.Supplier;
 
 /**
@@ -59,8 +60,9 @@ public interface SingleFlight<K, V> {
      *   <li><b>抢占失败</b>：不执行 loader，等待并复用抢占者的结果。</li>
      * </ul>
      *
-     * <p>返回 {@link Optional} 而不是裸值，是因为"回源查到空"是一个合法且有意义的结论
-     * （通常要据此写负副本防穿透），不能和"没有结果"混为一谈。</p>
+     * <p>返回 {@link Lookup} 而不是裸值或 {@code Optional}：回源有三种结论——
+     * 查到值、确认不存在、以及压根没查（被跳过），{@code Optional} 只能表达两种。
+     * 而"确认不存在"恰恰要用来写负副本防穿透，不能和"没结果"混为一谈。</p>
      *
      * <p>loader 抛出的异常会原样传播给<b>所有</b>等待者，且不会被记住——
      * 下一个请求会重新尝试，不会因为一次偶发失败让这个 key 在一段时间内恒失败。</p>
@@ -69,5 +71,5 @@ public interface SingleFlight<K, V> {
      * @param loader 真正的加载动作
      * @return 加载结果；空表示"确认不存在"
      */
-    Optional<V> once(K key, Supplier<Optional<V>> loader);
+    Lookup<V> once(K key, Supplier<Lookup<V>> loader);
 }

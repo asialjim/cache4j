@@ -66,10 +66,10 @@ class Cache4jCacheTest {
         }
 
         @Override
-        public Object get(Object key, Supplier<Object> loader, CacheStrategy snapshot) {
+        public Lookup<Object> get(Object key, Supplier<Object> loader, CacheStrategy snapshot) {
             Lookup<Object> lookup = lookup(key, snapshot);
             if (!lookup.isMiss()) {
-                return lookup.optional().orElse(null);
+                return lookup;
             }
             Object value = loader == null ? null : loader.get();
             loadCount.incrementAndGet();
@@ -78,7 +78,7 @@ class Cache4jCacheTest {
             } else {
                 values.put(key, value);
             }
-            return value;
+            return value == null ? Lookup.miss() : Lookup.hit(1L, value);
         }
 
         @Override

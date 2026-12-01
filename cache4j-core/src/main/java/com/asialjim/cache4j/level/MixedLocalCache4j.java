@@ -84,7 +84,7 @@ public final class MixedLocalCache4j<V> implements LocalCache4j<V>, Cache4jKeyVe
     }
 
     @Override
-    public V get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
+    public Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
         return strategyLocalCache(strategySnapshot).get(key, valueLoader, strategySnapshot);
     }
 
