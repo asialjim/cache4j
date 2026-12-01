@@ -19,11 +19,29 @@ package com.asialjim.cache4j.spring;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 本适配层需要的 Lua 脚本。
+ * 全部 Redis Lua 脚本集中在这里。
  *
- * <p>全部脚本都用 {@code redis.call('TIME')} 取服务端时间——版本号和热度窗口都由它决定。
- * 客户端传进来的时间一概不用：多节点、跨时区、NTP 失准，只能靠"问同一个 Redis"消除。
- * （时区本身不是问题，{@code currentTimeMillis} 是 UTC epoch，跨时区取值相同。）</p>
+ * <h2>为什么每段都要用 Lua</h2>
+ * <p>缓存里每一次写都要同时改两处：数据本身和它的版本号。这两件事必须原子——
+ * 如果分两次往返，中间失败就会留下"数据更新了但版本没变"，于是别的节点全都
+ * 认为自己的旧副本还是新的，而且永远发现不了。</p>
+ *
+ * <p>读同样需要原子：一次往返同时取回值与版本，避免"值和版本来自两个不同时刻"的错位快照。</p>
+ *
+ * <h2>时间一律取 {@code redis.call('TIME')}</h2>
+ * <p>版本号用<b>中央</b>时钟打底，不用各节点的本地时钟。本地时钟不可信——
+ * 没同步 NTP、容器长期漂移、云主机迁移跳变都会让它偏。版本比较本身只看
+ * "相不相等"，所以不需要各节点时钟同步；但版本必须单调，而这只能在中央保证。</p>
+ *
+ * <h2>脚本清单</h2>
+ * <ul>
+ *   <li>{@link #READ_WITH_REVISION} —— 值与版本一次取回；</li>
+ *   <li>{@link #WRITE_WITH_REVISION} —— 写值 + 推进版本，返回新版本；</li>
+ *   <li>{@link #WRITE_IF_ABSENT_WITH_REVISION} —— 条件写，已存在时把旧值一起带回；</li>
+ *   <li>{@link #DELETE_WITH_REVISION} —— 删值 + 删版本 field；</li>
+ *   <li>{@link #ACCUMULATE_HOTKEY} —— 按窗口累加热度；</li>
+ *   <li>{@link #READ_HOTKEY} —— 批量读窗口热度。</li>
+ * </ul>
  *
  * @author Asial Jim
  */
@@ -100,22 +118,13 @@ public final class RedisScripts4j {
             """);
 
     /**
-     * 删除数据 + 删除版本，<strong>原子</strong>。
-     *
-     * <pre>
-     * KEYS[1] = 数据 key   KEYS[2] = 版本 HASH key   ARGV[1] = 版本 field
-     * </pre>
-     *
-     * <p>不保留 tombstone：对账时"本地有、中央缺 field"本身就表示已删除。</p>
-     */
-    /**
      * 条件写：数据已存在就什么都不做。
-     *
+     * <p>
      * 与 WRITE_WITH_REVISION 的差别只有开头那个 EXISTS 判断，
      * 但就是这一点决定了它必须是一段独立脚本：判定与写入在同一个 Lua 里执行才有原子性。
      * 如果拆成客户端先查再写，中间那段窗口足够让另一个线程也判定为"不存在"，
      * 于是两个写入者都以为自己是第一个——后写的静默覆盖先写的。
-     *
+     * <p>
      * 已存在时返回 -1，且不动版本：没写数据就没有新版本，
      * 平白推进版本只会让其他节点的副本无谓失效一次。
      */

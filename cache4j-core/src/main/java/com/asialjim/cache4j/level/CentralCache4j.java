@@ -23,12 +23,33 @@ import java.util.function.Supplier;
 
 import com.asialjim.cache4j.Cache4jKey;
 import com.asialjim.cache4j.StrategyCache4j;
-import com.asialjim.cache4j.strategy.CacheStrategy;
 
 /**
- * 中央缓存
+ * 中央缓存层：跨节点共享的那一份权威副本。
  *
- * @param <V>
+ * <h2>它同时是版本的产生者</h2>
+ * <p>中央不只存数据，还为每条数据维护版本号（存在每 namespace 的 {@code __rev} HASH 里，
+ * 与过期时刻一起）。写入时版本自增，本地据此判断副本是否还新鲜。版本用中央时钟打底，
+ * 比较只看"相不相等"，因此不需要各节点时钟同步。</p>
+ *
+ * <h2>四个关键操作</h2>
+ * <ul>
+ *   <li>{@link #lookup} —— 只读，不回源；</li>
+ *   <li>{@code get} —— 未命中时回源，并把写入产生的版本一起带出来；</li>
+ *   <li>{@code putAndGetRevision} —— 无条件写，返回版本（供本地副本使用）；</li>
+ *   <li>{@link #putIfAbsent} —— 条件写，判定与写入在存储侧一次完成。</li>
+ * </ul>
+ *
+ * <h2>请求合并在这里</h2>
+ * <p>{@code get} 的回源路径走单飞：同一个 key 只有一个线程真正去数据源，其余复用它的结果。
+ * 放在中央层而不是本地层，是因为本地读是内存操作、不值得合并；
+ * 而"中央 miss + 回源"这一段的代价值得。</p>
+ *
+ * <h2>实例由 {@link Provider} 按策略创建</h2>
+ * <p>一个 namespace 一个实例，所以单飞表、版本表都天然只含本 namespace 的 key。</p>
+ *
+ * @param <V> 值类型
+ * @author Asial Jim
  */
 public interface CentralCache4j<V> extends StrategyCache4j<Cache4jKey, V> {
 

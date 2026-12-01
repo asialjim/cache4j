@@ -25,10 +25,23 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * 本地缓存策略
- * NONE，本地不缓存
+ * NONE 策略的本地缓存：<b>什么都不存</b>。
  *
- * @param <V>
+ * <h2>它不是"没用"，而是降级开关</h2>
+ * <p>某个 namespace 出问题时（本地副本疑似不一致、或者刚扩了一批节点），把它切成 NONE，
+ * 各节点立刻停止使用本地副本、全部回落到中央。这比"清一次本地缓存"彻底得多——
+ * 清空之后很快又会积累出新的副本，而 NONE 是持续生效的。</p>
+ *
+ * <h2>为什么是 record 且无状态</h2>
+ * <p>它不持有任何字段：没有容器、没有版本表、没有热点窗口。所有方法要么空实现、
+ * 要么直接透传 loader。多个实例之间没有任何区别，等价于一个单例。</p>
+ *
+ * <h2>版本表也不写</h2>
+ * <p>{@code putWithRevision} 走接口的 default 空实现。不存副本的 namespace 留一张
+ * 永远不会被比对命中版本表，只是白白占内存。</p>
+ *
+ * @param <V> 值类型（本实现不使用，仅为接口对齐）
+ * @author Asial Jim
  */
 public record NoneLocalCache4j<V>() implements LocalCache4j<V> {
     public static final NoneLocalCache4j<?> INSTANCE = new NoneLocalCache4j<>();

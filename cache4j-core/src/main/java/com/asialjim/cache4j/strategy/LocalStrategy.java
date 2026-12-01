@@ -17,7 +17,16 @@
 package com.asialjim.cache4j.strategy;
 
 /**
- * 本地缓存策略。
+ * 本地缓存策略：决定"谁有资格占用本地空间"。
+ *
+ * <h2>三者的本质区别不是"存不存"，而是"凭什么是你"</h2>
+ * <p>{@link #NONE} 谁都不存；{@link #STATIC} 读到就存；{@link #DYNAMIC} 要热了才存。
+ * 选择依据是数据的访问分布：分布均匀且基数可控用 STATIC，长尾明显用 DYNAMIC，
+ * 一致性要求高或刚出过问题用 NONE。</p>
+ *
+ * <h2>策略可以被运行期覆盖</h2>
+ * <p>{@link CacheBlock#getLocalStrategy()} 给的是<b>声明值</b>，策略仓库里配的值优先。
+ * 所以线上把某个 namespace 从 STATIC 临时切成 NONE 再切回来，不需要发版。</p>
  *
  * @author Asial Jim
  */

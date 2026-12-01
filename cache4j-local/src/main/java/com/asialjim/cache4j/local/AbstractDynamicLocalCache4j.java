@@ -169,15 +169,21 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     // ------------------------------------------------------------------ 存储钩子（交给最终子类）
 
     /**
-     * 读存储。{@code key} 已经带上版本（{@link Cache4jKey#localKey()} 可用）。
+     * 从存储里读一条副本。
+     *
+     * <p>入参是<b>带版本的 key</b>：骨架在调用前已经把版本拼进去了，实现方直接按它取即可，
+     * 不需要再关心版本。</p>
      *
      * @param key 带版本的 key
-     * @return 三态结果
+     * @return 三态结果；没有副本返回 {@code Miss}
      */
     protected abstract Lookup<V> load(Cache4jKey key);
 
     /**
-     * 写存储。
+     * 写一条正副本。
+     *
+     * <p>只有该 key 已升热（{@code access} 判定通过）才会被调用——
+     * 骨架已经做好了准入，实现方不必再判。</p>
      *
      * @param key   带版本的 key
      * @param value 值，不为 {@code null}
@@ -185,7 +191,11 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     protected abstract void store(Cache4jKey key, V value);
 
     /**
-     * 写"确认不存在"的负副本。
+     * 写一条负副本（"确认不存在"的标记）。
+     *
+     * <p>与正副本共用同一套准入：冷 key 的负副本同样不占本地。
+     * 负副本的 TTL 由策略单独给出（通常显著短于正副本），因为"不存在"这个结论
+     * 很容易过时——刚注册的用户、刚上架的商品。</p>
      *
      * @param key 带版本的 key
      */
@@ -291,19 +301,6 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
         // DYNAMIC：写不落本地。本地副本只由读路径回填。
     }
 
-    /**
-     * <strong>空实现</strong>：{@code DYNAMIC} 策略下写操作不落本地。
-     *
-     * <p>三个理由：</p>
-     * <ol>
-     *   <li>写不计读频次，也就写不出热度——"同步写进去"不会让这个 key 变热；</li>
-     *   <li>即使强行落本地，下一次读仍会因为不热而 miss，等于白占容量；</li>
-     *   <li>"写完立刻本地可见"是 {@code STATIC} 的语义（{@code read-your-write} 需要它），
-     *       {@code DYNAMIC} 本来就不保证。</li>
-     * </ol>
-     *
-     * <p>因此这里显式留空并声明 {@code final}——避免子类"顺手实现"出一个违反策略语义的写入。</p>
-     */
     /**
      * 用中央给的版本写本地，但<b>先判这个 key 是否该占本地空间</b>。
      *

@@ -42,6 +42,21 @@ public abstract class Cache4jKeyVersion implements Supplier<Long> {
 
     public static final Cache4jKeyVersion NULL_VERSION_KEY = defaultValueOf("", () -> null);
 
+    /**
+     * 用"key + 版本读取方式"造一个版本载体。
+     *
+     * <h2>为什么传 {@code Supplier} 而不是 {@code long}</h2>
+     * <p>版本会随时间变化。构造时就把值取出来，中间任何一次写入都会让这份版本立刻过期。
+     * 所以这里只持有<b>怎么读</b>，不持有<b>读到的值</b>。</p>
+     *
+     * <h2>版本取不到时给 0</h2>
+     * <p>{@code supplier} 为 {@code null}、或它返回 {@code null}，都回落 {@code 0L}。
+     * 版本比较只看"相不相等"，一个稳定的 0 至少不会让每次读都判成"版本变了"。</p>
+     *
+     * @param key     key
+     * @param version 版本读取器；可为 {@code null}
+     * @return 版本载体
+     */
     public static Cache4jKeyVersion defaultValueOf(String key, Supplier<Long> version) {
         return new Cache4jKeyVersion(key) {
             @Override

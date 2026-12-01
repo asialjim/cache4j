@@ -26,10 +26,28 @@ package com.asialjim.cache4j.central.redis;
  */
 public class RedisAccessException4j extends RuntimeException {
 
+    /**
+     * 只带描述的异常。
+     *
+     * <p>用在这个场景：序列化器返回了 {@code null}、脚本返回值形状不符合预期这类
+     * "知道出了什么问题、但没有更底层的异常可挂"的情况。</p>
+     *
+     * @param message 描述
+     */
     public RedisAccessException4j(String message) {
         super(message);
     }
 
+    /**
+     * 带根因的异常。
+     *
+     * <p>用在"底层抛了、需要保留原始堆栈"的情况，比如反序列化失败。
+     * 保留 cause 很重要：上层可能在按异常类型判断要不要触发 failOpen，
+     * 丢了根因就只能看字符串了。</p>
+     *
+     * @param message 描述
+     * @param cause   根因
+     */
     public RedisAccessException4j(String message, Throwable cause) {
         super(message, cause);
     }

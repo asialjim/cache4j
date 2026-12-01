@@ -54,10 +54,19 @@ import org.springframework.data.redis.core.RedisTemplate;
 public class Cache4jSpringRedisConfiguration {
 
     /**
-     * Redis 客户端：本模块的核心实现。
+     * 把 Spring 的 {@link RedisTemplate} 适配成 cache4j 的 Redis 客户端。
      *
-     * @param redisTemplate 使用方提供的模板；值序列化器由它决定
-     * @return 客户端
+     * <p>适配层只做两件事：把 key 与载荷转成字节、把 Lua 的返回码翻成 Java 类型。
+     * key 布局、版本表、TTL 计算全在上层，换一个存储（Memcached、数据库）
+     * 只需另写一个本接口的实现，上层不用动。</p>
+     *
+     * <p><b>对 {@code RedisTemplate} 的要求</b>：值序列化器必须写入类型信息。
+     * 否则读回来是 {@code LinkedHashMap}，负副本的哨兵也还原不成原类型，
+     * 防穿透随之静默失效。默认的 JDK 序列化虽然也能用，但 key 在 {@code redis-cli}
+     * 里不可读，排查问题时基本没法看。</p>
+     *
+     * @param redisTemplate 已配置好的模板，key 用字符串、值用带类型信息的 JSON
+     * @return cache4j 的 Redis 客户端
      */
     @Bean
     public RedisClient4j<Object> redisClient4j(RedisTemplate<String, Object> redisTemplate) {

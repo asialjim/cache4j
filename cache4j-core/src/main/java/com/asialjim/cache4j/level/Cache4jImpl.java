@@ -24,10 +24,36 @@ import org.slf4j.LoggerFactory;
 import java.util.function.Supplier;
 
 /**
- * 缓存门面，编排本地缓存和中央缓存
+ * 缓存门面：把本地层与中央层编排成一个缓存。
  *
- * @param <K>
- * @param <V>
+ * <h2>读的顺序</h2>
+ * <pre>
+ * 本地命中？ --是--> 返回（含负副本）
+ *   |否
+ *   v
+ * 中央（带请求合并）-> 回源 -> 写回中央 -> 按策略回填本地
+ * </pre>
+ * <p>本地命中就不再碰中央，这是本地缓存存在的全部意义。本地未命中时进入中央层的
+ * 合并通道：同一个 key 只有一个线程真正回源，其余等它的结果。</p>
+ *
+ * <h2>写的顺序（与读相反）</h2>
+ * <pre>
+ * 先写中央并拿到版本 --> 再用这个版本写本地
+ * </pre>
+ * <p>顺序不能反：中央是权威，本地只是它的副本。先写本地再写中央，中途失败就会留下
+ * "本地有新值、中央还是旧值"的分裂状态，而别的节点读到的仍是旧的。</p>
+ *
+ * <p>版本必须来自中央的写入返回值，不能写完再查——查到的可能已是别人更新的版本，
+ * 本地就会拿着<b>这次的值</b>配<b>别人的版本</b>，对账时自认为新鲜。</p>
+ *
+ * <h2>写本地写什么，由策略决定</h2>
+ * <p>门面只负责"把版本传下去"，具体行为由 {@link LocalCache4j#putWithRevision} 自己判断：
+ * {@code NONE} 什么都不写、{@code STATIC} 写版本表和副本、{@code DYNAMIC} 先判热点再决定。
+ * 编排层不该知道这些差异。</p>
+ *
+ * @param <K> key 类型
+ * @param <V> 值类型
+ * @author Asial Jim
  */
 public final class Cache4jImpl<K, V> implements StrategyCache4j<K, V> {
     private static final Logger log = LoggerFactory.getLogger(Cache4jImpl.class);

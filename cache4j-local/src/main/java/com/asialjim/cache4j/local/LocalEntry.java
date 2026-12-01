@@ -46,7 +46,20 @@ public record LocalEntry<V>(long version, long expireAt, V value) {
     /**
      * 是否已过期。
      *
-     * @param nowMillis 当前时刻（毫秒）
+     * <h2>{@code expireAt == Long.MAX_VALUE} 表示永不过期</h2>
+     * <p>这不是"很久以后"的近似写法，而是一个<b>明确的哨兵值</b>：策略里配了
+     * "不过期"时 {@code CacheStrategy.expireAt} 就返回它。所以这里必须先把它排除掉，
+     * 否则一个永不过期的副本会在某个时刻被算成过期。</p>
+     *
+     * <h2>边界：严格大于才算过期</h2>
+     * <p>{@code nowMillis > expireAt}，所以恰好等于过期时刻的那一毫秒仍然有效。
+     * 这个方向是保守的——宁可多用一会儿旧值，也不提前把它判死。</p>
+     *
+     * <h2>单位是毫秒</h2>
+     * <p>注意策略里的 TTL 配置是<b>秒</b>，而本字段是<b>毫秒时间戳</b>。
+     * 两者在 {@code CacheStrategy.expireAt} 里已经换算好，这里不要再动。</p>
+     *
+     * @param nowMillis 当前时刻（毫秒时间戳）
      * @return {@code true} 表示已过期
      */
     public boolean expired(long nowMillis) {

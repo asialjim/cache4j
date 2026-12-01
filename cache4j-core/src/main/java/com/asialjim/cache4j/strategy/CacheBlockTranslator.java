@@ -20,8 +20,25 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 缓存快翻译器
- * 将缓存快翻译为缓存策略，该缓存策略作为声明缓存策略，注册到缓存策略仓库中
+ * 把声明翻译成策略：{@link CacheBlock} 或一个裸 namespace → {@link CacheStrategyProperty}。
+ *
+ * <h2>它产出的是"属性"，不是"运行时策略"</h2>
+ * <p>翻译结果要能被持久化（写进策略仓库、写进中央的策略自举缓存），所以只能产出
+ * {@link CacheStrategyProperty} 这种普通 POJO。要运行时形态调它的
+ * {@code cacheStrategy()} 现算。</p>
+ *
+ * <h2>缺省值从哪来</h2>
+ * <p>声明里只有 namespace / 描述 / 本地策略三项，其余参数（容量、TTL、热度阈值）
+ * 全部由本类的默认值补齐。这套默认值是<b>有意设计</b>的，每一条都带业务推算
+ * （本地容量按堆占比估、对账间隔按"给几次机会"定、负副本寿命按"过时风险"定），
+ * 不是随手填的数字。</p>
+ *
+ * <h2>与策略仓库的关系</h2>
+ * <p>仓库里<b>有</b>该 namespace 就以仓库为准，<b>没有</b>才用本类的翻译结果。
+ * 所以改默认值只影响"尚未被运维配置过"的 namespace——这正好是想要的：
+ * 已有配置不会因为代码升级而被悄悄改掉。</p>
+ *
+ * @author Asial Jim
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class CacheBlockTranslator {
@@ -63,6 +80,22 @@ public class CacheBlockTranslator {
         return translate(cacheBlock.getNamespace(), cacheBlock.getDescription(), cacheBlock.getLocalStrategy().name());
     }
 
+    /**
+     * 三个入参齐备时的实际翻译入口；另两个重载最终都走到这里。
+     *
+     * <p>所有字段在这里一次性填好，之后不再修改——属性对象会被当作不可变值使用，
+     * 谁拿到都可以放心传递。</p>
+     *
+     * <h2>时长单位是秒</h2>
+     * <p>本方法产出的所有时长字段都是<b>秒</b>。{@code CacheStrategy} 与
+     * {@code CacheStrategyProperty} 都不携带单位信息，运维侧的单位选择
+     * （5 分钟 / 2 小时）应在更上层换算好再落进来。</p>
+     *
+     * @param namespace     命名空间
+     * @param desc          用途说明
+     * @param localStrategy 本地策略名（{@code NONE}/{@code STATIC}/{@code DYNAMIC}）
+     * @return 填满默认值的策略属性
+     */
     public CacheStrategyProperty translate(String namespace, String desc, String localStrategy) {
         CacheStrategyProperty object = new CacheStrategyProperty();
         // 本翻译器产出的所有时长字段一律是「秒」——CacheStrategy 与 CacheStrategyProperty

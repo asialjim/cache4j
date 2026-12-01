@@ -21,11 +21,33 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * 缓存键
+ * 缓存键：命名空间 + 业务 key + 版本读取器。
  *
- * @param namespace
- * @param key
- * @param versionSupplier
+ * <h2>为什么要带版本</h2>
+ * <p>本地副本靠版本判断新鲜度。同一个逻辑 key 在不同版本下是不同的本地条目——
+ * 版本一变，拼出来的 {@code localKey} 就变，旧副本自然不命中，不需要遍历清理。
+ * 这就是 {@link #localKey()} 把版本拼进去的原因。</p>
+ *
+ * <p>版本用 {@link Supplier} 延迟读取而不是构造时算好：版本随时间变化，
+ * 提前取出来会让这份 key 立刻过期。只持有"怎么读"，不持有"读到的值"。</p>
+ *
+ * <h2>本地键与中央键是两套布局</h2>
+ * <ul>
+ *   <li>{@link #localKey()} —— 带版本、不带 hash tag，因为本地就是自己进程内的一个 map；</li>
+ *   <li>{@link #centralKey()} —— 不带版本、带 Cluster hash tag，因为版本单独存在
+ *       {@code __rev} HASH 里，而 hash tag 保证同 namespace 的 key 落在同一个槽，
+ *       让"改数据 + 改版本"能在一个 Lua 里完成。</li>
+ * </ul>
+ *
+ * <h2>值相等语义</h2>
+ * <p>record 默认的 equals 会连 {@code versionSupplier} 一起比，而两个不同的 lambda
+ * 永远不相等。所以 {@code Cache4jKey} <b>不能</b>当 map 的 key 用——
+ * 要用 {@link #localKey()} 或 {@link #centralKey()} 这类字符串。</p>
+ *
+ * @param namespace       命名空间
+ * @param key             业务 key（已编码）
+ * @param versionSupplier 版本读取器；可为 {@code null}，表示这份 key 不区分版本
+ * @author Asial Jim
  */
 public record Cache4jKey(String namespace, String key, Supplier<Long> versionSupplier) {
 

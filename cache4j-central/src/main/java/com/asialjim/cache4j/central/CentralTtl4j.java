@@ -67,7 +67,11 @@ public final class CentralTtl4j {
     }
 
     /**
-     * 判断这条副本是不是负副本。
+     * 判断一条副本是不是负副本。
+     *
+     * <p>判据就是"值为 {@code null}"。之所以把这个简单判断抽成方法，是为了让
+     * "什么算负副本"只有一个定义——TTL 选择、序列化、日志都要用它，
+     * 各处自己写 {@code == null} 迟早会有人写成别的。
      *
      * @param value 值
      * @return {@code true} 表示"确认不存在"

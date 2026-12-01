@@ -23,11 +23,34 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * 缓存策略
+ * 一份缓存策略的运行时形态：一个 namespace 的全部行为参数。
  *
- * @param namespace
- * @param localStrategy
- * @param nullAble
+ * <h2>它决定什么</h2>
+ * <ul>
+ *   <li><b>本地怎么存</b>——用哪种 {@link LocalStrategy}、容量多大、TTL 多久；</li>
+ *   <li><b>中央存多久</b>——正副本与负副本分开配，因为"不存在"这个结论很容易过时；</li>
+ *   <li><b>怎么对账</b>——间隔、抖动、重试退避、批大小、分区数；</li>
+ *   <li><b>怎么判热</b>——升降温阈值、统计窗口、热 key 上限、草图参数。</li>
+ * </ul>
+ *
+ * <h2>为什么字段都是 {@link java.util.function.Supplier}</h2>
+ * <p>策略会被反复读取（每判一次副本新鲜度、每算一次 TTL 都要问），用 {@code Supplier}
+ * 让"读到的永远是当前值"，配置改了立刻生效，不必层层传参。</p>
+ *
+ * <p>代价是<b>不可序列化</b>：{@code Supplier} 写出去是 lambda 的隐藏类名，跨进程还原不回来。
+ * 所以持久化走 {@link CacheStrategyProperty}（普通 POJO），读出来再转回本形态。
+ * 两个形态并存是这套设计的必然结果，不是冗余。</p>
+ *
+ * <h2>快照：一次操作认哪份配置</h2>
+ * <p>一次缓存操作常跨好几跳（本地读、中央读、回填、写版本）。中途策略若被改，
+ * 前后几跳用的就是两套 TTL 与阈值，事后看日志无法解释。所以操作开始时先
+ * {@link #snapshot()} 冻结一份，全程只用它——这就是那些 {@code *Snapshot} 参数的由来。</p>
+ *
+ * <h2>时长单位</h2>
+ * <p>本类所有时长字段单位都是<b>秒</b>，没有例外。面向运维的单位选择
+ * （"5 分钟"、"2 小时"）由上层换算好再落进来。</p>
+ *
+ * @author Asial Jim
  */
 public record CacheStrategy(
         // 命名空间
@@ -248,10 +271,22 @@ public record CacheStrategy(
     }
 
     /**
-     * 某条副本的过期时刻（毫秒时间戳）。
+     * 算一条本地副本的<b>绝对过期时刻</b>（毫秒时间戳）。
+     *
+     * <h2>正副本与负副本用不同的 TTL</h2>
+     * <p>值非空取 {@code localTtl}，值为空（负副本）取 {@code localNullTtl}。
+     * 两者必须分开：空值代表"确认不存在"，而这个结论很容易过时——新用户注册、
+     * 商品上架都会让它立刻变成错的，所以负副本的寿命必须显著短于正副本。</p>
+     *
+     * <h2>返回 {@code Long.MAX_VALUE} 表示永不过期</h2>
+     * <p>这是<b>哨兵值</b>而不是"很久以后"。本地副本的 {@code expired()} 判断
+     * 必须先排除它，否则永不过期的副本会在某个时刻被算成过期。</p>
+     *
+     * <p>注意 {@code localTtlMillis()} 返回的是毫秒，而策略字段配的是秒——
+     * 换算在那儿做完了，这里拿到多少就加多少。</p>
      *
      * @param value 值；{@code null} 表示负副本
-     * @return 过期时刻；{@link Long#MAX_VALUE} 表示不过期
+     * @return 过期时刻（毫秒时间戳），或 {@code Long.MAX_VALUE} 表示不过期
      */
     public long expireAt(Object value) {
         long duration = Objects.nonNull(value) ? localTtlMillis() : localNullTtlMillis();

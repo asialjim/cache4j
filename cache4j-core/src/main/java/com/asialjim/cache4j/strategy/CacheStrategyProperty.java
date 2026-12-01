@@ -253,6 +253,23 @@ public class CacheStrategyProperty implements Serializable {
      */
     private Boolean allowNoExpiry;
 
+    /**
+     * 转成运行时形态。
+     *
+     * <h2>逐字段传的是方法引用，不是值</h2>
+     * <p>看下面的实现：每一项都是 {@code this::getXxx}。也就是说产出的
+     * {@link CacheStrategy} 里每个 {@code Supplier} 都绑在本对象上，
+     * 本对象的字段被改了，策略读到的值就跟着变——这正是"配置改了立刻生效"的实现方式。</p>
+     *
+     * <p>反过来，想固定住某一刻的配置就用 {@code CacheStrategy.snapshot()}，
+     * 它会把每个 {@code Supplier} 求值一次再重新包成常量。</p>
+     *
+     * <h2>为什么不缓存结果</h2>
+     * <p>结果本身几乎没有成本（只是创建 record + 一堆方法引用），而缓存会让
+     * "改字段"与"读策略"之间产生可见延迟，反而更难理解。</p>
+     *
+     * @return 运行时策略
+     */
     public CacheStrategy cacheStrategy() {
         return new CacheStrategy(
                 getNamespace(),

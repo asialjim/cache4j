@@ -25,8 +25,31 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * 本地缓存
- * @param <V>
+ * 本地缓存层：进程内的那一份副本。
+ *
+ * <h2>它的 key 是 {@link Cache4jKey} 而不是业务 key</h2>
+ * <p>上层已经把业务 key 编码过、并附上了版本读取器。本地层据此拼出
+ * {@code localKey}，再落到具体容器（{@code BoundedMap4j} 或 Caffeine）。</p>
+ *
+ * <h2>两个回填入口，语义不同</h2>
+ * <ul>
+ *   <li>{@link #put} —— 普通写，版本要自己想办法（查版本表或从 key 上取）；</li>
+ *   <li>{@link #putWithRevision} —— 调用方刚从中央拿到的版本，值与版本同源，不会错位。</li>
+ * </ul>
+ *
+ * <h2>为什么还要有一个 {@code getWithRevision}</h2>
+ * <p>{@link #get} 的 loader 返回裸值，拿不到版本；而本地回填写入副本时要知道"是哪一版"。
+ * 所以另开一个 loader 为 {@code Supplier<Lookup<V>>} 的变体，让中央的版本能流进来。
+ * 两个方法签名擦除后相同，无法重载，只能不同名。</p>
+ *
+ * <h2>三种实现</h2>
+ * <p>{@link NoneLocalCache4j}（不存）、{@link StaticLocalCache4j}（全量存）、
+ * {@link DynamicLocalCache4j}（只存热点）。后两者还兼任
+ * {@code Cache4jKeyVersionDetector}——因为对账要拿本地版本表与中央比对，
+ * 版本表就挂在这些实现上。</p>
+ *
+ * @param <V> 值类型
+ * @author Asial Jim
  */
 public interface LocalCache4j<V> extends StrategyCache4j<Cache4jKey, V> {
 

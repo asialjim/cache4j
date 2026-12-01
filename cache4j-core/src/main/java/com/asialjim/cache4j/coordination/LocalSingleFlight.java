@@ -77,10 +77,29 @@ public final class LocalSingleFlight<K, V> implements SingleFlight<K, V> {
      */
     private final long waitTimeoutMillis;
 
+    /**
+     * 用默认等待超时（3 秒）构造。
+     *
+     * <p>3 秒覆盖了绝大多数数据库与远程调用，又明显短于"用户能忍受的响应时间"。
+     * 业务方法可能跑得更久时应当显式传更大的值，否则等待者会提前降级、
+     * 自己再执行一遍 loader。</p>
+     */
     public LocalSingleFlight() {
         this(DEFAULT_WAIT_TIMEOUT_MILLIS);
     }
 
+    /**
+     * 指定等待超时。
+     *
+     * <p>这个值同时是"容忍重复执行"的阈值：等待超过它，等待者不再等，
+     * 改为自己执行 loader。所以它本质上是在<b>"严格只执行一次"</b>与
+     * <b>"绝不阻塞"</b>之间选平衡点——调大更接近前者，调小更接近后者。</p>
+     *
+     * <p>非正值会被换成默认值，而不是当成"永不超时"：永不超时意味着抢占者
+     * 一旦卡死就会拖死所有等待者，这不该是能配出来的行为。</p>
+     *
+     * @param waitTimeoutMillis 等待上限（毫秒）；{@code <= 0} 时用默认值
+     */
     public LocalSingleFlight(long waitTimeoutMillis) {
         this.waitTimeoutMillis = waitTimeoutMillis > 0L
                 ? waitTimeoutMillis
@@ -122,6 +141,9 @@ public final class LocalSingleFlight<K, V> implements SingleFlight<K, V> {
 
     /**
      * 当前正在加载中的 key 数量（观测用）。
+     *
+     * <p>这个数字持续偏高说明回源慢或回源量大——前者该查数据源，
+     * 后者说明缓存命中率出了问题。正常情况下它应该接近 0。</p>
      *
      * @return 在途数量
      */

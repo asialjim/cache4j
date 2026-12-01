@@ -19,10 +19,30 @@ package com.asialjim.cache4j;
 import java.util.function.Supplier;
 
 /**
- * 顶级接口：缓存
+ * 缓存的最顶层接口：一切缓存能力的公共契约。
  *
- * @param <K>
- * @param <V>
+ * <h2>它只声明"能做什么"，不关心"怎么做"</h2>
+ * <p>本接口定义读、写、条件写、失效、清空五类操作的<b>语义</b>，
+ * 具体落在本地内存还是 Redis、要不要走版本对账、热点怎么判定，全部交给下层实现。
+ * 所以同一套门面既能拼出纯本地缓存，也能拼出两层缓存。</p>
+ *
+ * <h2>为什么读返回 {@link Lookup} 而不是裸值</h2>
+ * <p>读有三种结论：读到值、确认不存在、以及压根没读到。{@code null} 或 {@code Optional}
+ * 都只能表达两种，"确认不存在"与"没读到"就分不开了——而前者要用来写负副本防穿透。
+ * {@link Lookup} 还把版本号一起带出来，让上层能拿着它写本地副本。</p>
+ *
+ * <h2>层次结构</h2>
+ * <pre>
+ * Cache4j                        ← 本接口：公共契约
+ *   |- StrategyCache4j           ← 绑定一份策略，省去每次传策略
+ *   |    |- LocalCache4j         ← 本地层
+ *   |    '- CentralCache4j       ← 中央层
+ *   '- Cache4jImpl               ← 门面：编排本地与中央
+ * </pre>
+ *
+ * @param <K> key 类型
+ * @param <V> 值类型
+ * @author Asial Jim
  */
 public interface Cache4j<K, V> {
     String name();
@@ -85,7 +105,7 @@ public interface Cache4j<K, V> {
     }
     void putSync(K key, V value);
 
-        /**
+    /**
      * 失效单个 key。
      *
      * @param key key

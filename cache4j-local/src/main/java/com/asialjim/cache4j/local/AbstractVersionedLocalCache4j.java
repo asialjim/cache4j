@@ -195,16 +195,34 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
-     * 本地缓存过期[单独过期]
-     * 本地缓存过期监听器调用
+     * 单条本地副本失效。
+     *
+     * @param key      逻辑 key
+     * @param strategy 策略
+     * @see #whenLocalCacheExpired(java.util.Set, CacheStrategy)
      */
     protected void whenLocalCacheExpired(String key, CacheStrategy strategy) {
         whenLocalCacheExpired(Set.of(key), strategy);
     }
 
     /**
-     * 本地缓存过期[批量过期]
-     * 本地缓存过期监听器调用
+     * 一批本地副本失效：从分区索引、版本表里摘掉，并删掉副本本身。
+     *
+     * <h2>三个地方都要清</h2>
+     * <ol>
+     *   <li>{@code partitionMap}——对账分桶的索引，不清的话下次对账还会去核对已经不存在的 key；</li>
+     *   <li>{@code versionMap}——版本表，留着只是占内存；</li>
+     *   <li>副本本身——由子类的 {@link #delete} 完成，因为它才知道副本存在哪。</li>
+     * </ol>
+     *
+     * <h2>为什么用 get + 判空而不是 computeIfAbsent</h2>
+     * <p>这里只是清理。<b>没有</b>这张表说明这个 namespace 从来没记过版本，
+     * 那就更没有什么要删的——为了删一条不存在的记录而造一张空表，纯属浪费。
+     * 早先这里漏了判空：TTL 过期由 Caffeine 的 removalListener 触发时，
+     * 尚未记录过版本的 namespace 会拿到 {@code null} 并直接 NPE。</p>
+     *
+     * @param keys     要失效的逻辑 key 集合
+     * @param strategy 策略
      */
     protected void whenLocalCacheExpired(Set<String> keys, CacheStrategy strategy) {
         Map<Integer, BoundedSet4j<String>> map = this.partitionMap.get(strategy.namespace());
@@ -225,6 +243,18 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
         }
     }
 
+    /**
+     * 删除一条本地副本。
+     *
+     * <p>由子类实现：只有它知道副本存在哪（{@code BoundedMap4j} 还是 Caffeine、
+     * 用逻辑 key 还是带版本的 {@code localKey}）。骨架类只负责决定"什么时候该删"。</p>
+     *
+     * <p>删除不存在的 key 应当是安全的空操作——对账、TTL 过期、显式 evict 三条路径
+     * 都可能删到同一份副本。</p>
+     *
+     * @param key      逻辑 key
+     * @param strategy 策略
+     */
     protected abstract void delete(String key, CacheStrategy strategy);
 
     private static int partitionSetCapacity(CacheStrategy strategy) {
@@ -355,12 +385,26 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
-     * 执行对账
-     * 将中央缓存获取到的版本号，与本地版本号对账，并进行替换
+     * 执行对账：用中央的版本结论更新本地状态。
      *
-     * @param partitionVersionMap 中央缓存分区版本号集合
-     * @param keys                需要对账的key
-     * @param strategy            缓存策略
+     * <h2>它只做两件事</h2>
+     * <ol>
+     *   <li><b>更新版本表</b>——把中央的版本写进本地，下次拼 {@code localKey} 就用新版本；</li>
+     *   <li><b>删除中央已不存在的 key</b>——中央那边数据没了，版本 field 也没了，
+     *       本地光靠版本永远发现不了"这个 key 被删了"，只能靠对账来清。</li>
+     * </ol>
+     *
+     * <h2>它<b>不</b>做的事：删除版本变了的副本</h2>
+     * <p>不需要。版本一变，拼出来的 {@code localKey} 就变，旧副本自然不命中——
+     * 它会靠 TTL 或容量淘汰自己退场。这正是"版本进 key"这个设计的价值：
+     * <b>把"失效"变成"自然不命中"</b>，省掉一次遍历清理。</p>
+     *
+     * <p>反过来说，如果哪天有人把版本从 key 里拿出来、改成写在 value 上，
+     * 这里就必须补上"版本不一致则删除"，否则副本会一直命中旧值。</p>
+     *
+     * @param partitionVersionMap 中央返回的 key → 版本；<b>不含</b>的 key 视为已在中央删除
+     * @param keys                本次参与对账的 key
+     * @param strategy            策略
      */
     protected void doReconcile(Map<String, Long> partitionVersionMap, Set<String> keys, CacheStrategy strategy) {
         // 本地保存的版本号

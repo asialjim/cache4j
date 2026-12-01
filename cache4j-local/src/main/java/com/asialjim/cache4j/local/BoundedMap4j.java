@@ -134,6 +134,14 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
+     * 读一条，<strong>并刷新它的淘汰顺序</strong>。
+     *
+     * <p>{@code accessOrder=true}（LRU）时，这次 {@code get} 会把该 key 移到队尾，
+     * 于是"读一下"就等于"访问一次"，让它免于被淘汰。这正是缓存想要的语义。</p>
+     *
+     * <p>要纯观测而不影响淘汰顺序时不能用本方法——目前本类没有提供 {@code peek}，
+     * 需要的话用 {@link #snapshot()} 拿一份拷贝再查。</p>
+     *
      * @param key 键
      * @return 值；不存在返回 {@code null}
      */
@@ -237,6 +245,12 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
+     * 删除一条，<strong>不</strong>刷新其它条目的淘汰顺序。
+     *
+     * <p>返回值是该 key 原有的值，便于调用方判断"到底删掉了什么"——
+     * 对负副本来说这个返回值是 {@code null}，与"本来就不存在"无法区分，
+     * 但那不影响删除本身的结果。</p>
+     *
      * @param key 键
      * @return 该 key 原有的值；不存在返回 {@code null}
      */
@@ -247,6 +261,12 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
+     * 判断是否存在，<strong>不</strong>刷新淘汰顺序。
+     *
+     * <p>这点与 {@link #get} 不同：{@code get} 在 LRU 下会移动条目，
+     * 而这里走的是 {@code Map#containsKey}，不触碰顺序。所以"探活"式的查询
+     * 不会让被查的 key 免于淘汰，这是刻意的。</p>
+     *
      * @param key 键
      * @return 是否存在
      */
@@ -257,9 +277,11 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
-     * 当前条目数。
+     * 当前条目数（<b>精确值</b>）。
      *
-     * <p>是估算还是精确取决于实现：本类用无锁结构，并发下可能比真实值略滞后一瞬。</p>
+     * <p>本类所有操作都走同一把 {@code lock}，所以这里读到的一定是某一时刻的完整状态，
+     * 不会出现"并发下略滞后"的估算偏差。代价是所有读写串行——对本地缓存这种
+     * 单次操作都在微秒级的场景可以接受，也省掉了一堆无锁结构的一致性推理。</p>
      *
      * @return 条目数
      */

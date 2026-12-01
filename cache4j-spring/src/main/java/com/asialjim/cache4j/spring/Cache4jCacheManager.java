@@ -117,9 +117,15 @@ public final class Cache4jCacheManager implements CacheManager {
     }
 
     /**
-     * 移除并返回一个已注册的缓存；不影响中央已存的数据。
+     * 把一个缓存从管理器里摘掉，并返回它。
      *
-     * @param name 缓存名
+     * <p><b>只影响本进程</b>：已经写进中央的数据不动，其它节点也不受影响。
+     * 摘掉之后再用同名 {@link #getCache} 会重新创建一个——那时候会重新读一次策略，
+     * 所以改了库里的策略之后，摘一次就能让它生效，不必重启。</p>
+     *
+     * <p>返回被摘掉的对象而不是 {@code void}，是为了让调用方能确认"本来到底有没有"。</p>
+     *
+     * @param name 缓存名（namespace）
      * @return 被移除的缓存；不存在返回 {@code null}
      */
     public Cache unregister(String name) {
