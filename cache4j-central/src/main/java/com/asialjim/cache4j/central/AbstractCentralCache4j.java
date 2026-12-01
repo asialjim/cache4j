@@ -17,6 +17,8 @@
 package com.asialjim.cache4j.central;
 
 import com.asialjim.cache4j.Cache4jKey;
+import com.asialjim.cache4j.coordination.LocalSingleFlight;
+import com.asialjim.cache4j.coordination.SingleFlight;
 import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.level.CentralCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
@@ -66,6 +68,17 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
 
     private static final Logger log = LoggerFactory.getLogger(AbstractCentralCache4j.class);
 
+    /**
+     * 请求合并器。
+     *
+     * <p>每个 namespace 一个中央缓存实例（由 {@code CentralCache4j.Provider} 创建），
+     * 所以这里的在途表天然只包含本 namespace 的 key，不必再按 namespace 分桶。</p>
+     *
+     * <p>声明为 {@code protected} 而不是私有：子类若想换成带指标或不同超时的实现，
+     * 覆写它即可，不必动 {@link #get} 的编排逻辑。</p>
+     */
+    protected final SingleFlight<String, V> singleFlight = new LocalSingleFlight<>();
+
     @Override
     public final Lookup<V> lookup(Cache4jKey key, CacheStrategy strategy) {
         return guard(strategy, () -> {
@@ -84,10 +97,37 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         if (valueLoader == null) {
             return null;
         }
+        // 未命中：交给单飞合并同一 key 上的并发回源。
+        // 抢到的那一个线程做「双检 + 回源 + 写回」，其余线程直接复用它的结果——
+        // 数据源在热点 key 失效的瞬间只会被问一次，而不是被并发问 N 次。
+        Optional<V> loaded = singleFlight.once(key.centralKey(), () -> loadAndFill(key, valueLoader, strategy));
+        return loaded.orElse(null);
+    }
+
+    /**
+     * 双检后回源，并把结果写回中央。
+     *
+     * <p>双检是必要的：排队等单飞的过程中，前一个抢占者可能已经把值写进去了，
+     * 这时再回源一次纯属浪费。等锁后重查一遍，能省掉这部分重复回源。</p>
+     *
+     * @param key         key
+     * @param valueLoader 回源动作
+     * @param strategy    策略
+     * @return 回源结果；空表示确认不存在
+     */
+    private Optional<V> loadAndFill(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
+        Lookup<V> again = lookup(key, strategy);
+        if (!again.isMiss()) {
+            return again.optional();
+        }
         V value = valueLoader.get();
+        if (log.isDebugEnabled()) {
+            log.debug("[{}]-{}-{}", "中央缓存", "回源",
+                    "ns=" + key.namespace() + " key=" + key.localKey() + " 结果=" + (value == null ? "空" : "非空"));
+        }
         // 回源结果写回中央：下一次其它节点/本节点的请求就不必再穿透
         put(key, value, strategy);
-        return value;
+        return Optional.ofNullable(value);
     }
 
     @Override
