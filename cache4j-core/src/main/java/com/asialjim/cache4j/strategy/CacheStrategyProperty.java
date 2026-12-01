@@ -71,6 +71,25 @@ public class CacheStrategyProperty implements Serializable {
      * 用途说明，运维据此判断这个缓存是干什么用的。
      */
     private String description;
+    /**
+     * 策略版本号。
+     *
+     * <h2>这是一个<b>必须遵守</b>的约定</h2>
+     * <p>本地缓存的容量与 TTL 是<b>容器创建时</b>定死的（Caffeine 的
+     * {@code maximumSize} / {@code expireAfterWrite}、{@code BoundedMap4j} 的容量），
+     * 运行时改不了。想让新配置生效，只能把存储换掉重建。</p>
+     *
+     * <p>而"要不要重建"的判据就是本字段：<b>运维每改一次策略，必须把 version 加一</b>。
+     * 只改 TTL 或容量、不动 version，本地存储不会重建，配置不会生效——
+     * 而且不会有任何报错，表现为"改了没用"。</p>
+     *
+     * <h2>为什么不用"比较策略内容"来判断</h2>
+     * <p>内容比较要为三十多个字段写等价性判定，还得处理 {@code Supplier} 何时求值；
+     * 一个显式的版本号既便宜又明确，也让"我改了什么"这件事有据可查。
+     * 数据库那一列 {@code version INT} 就是给它用的。</p>
+     *
+     * <p>取不到时按 0 处理，与"从未改过"等价。</p>
+     */
     private Integer version;
 
     /**

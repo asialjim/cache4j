@@ -24,6 +24,8 @@ import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.local.AbstractDynamicLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * {@code DYNAMIC} 策略的 Caffeine 实现。
  *
@@ -56,7 +58,12 @@ public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<
     }
 
     private final CacheStrategy strategy;
-    private final CaffeineStore4j<V> store;
+    /**
+     * 副本容器。
+     *
+     * <p>不是 final：容量与 TTL 变了必须换新实例。</p>
+     */
+    private final AtomicReference<CaffeineStore4j<V>> storage = new AtomicReference<>();
 
     /**
      * @param strategy        缓存策略
@@ -68,8 +75,8 @@ public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<
                                        Cache4jHotKeyDetector hotKeyDetector) {
         super(versionDetector, hotKeyDetector);
         this.strategy = strategy;
-        this.store = new CaffeineStore4j<>(strategy,
-                key -> whenLocalCacheExpired(key, strategy));
+        this.storage.set(new CaffeineStore4j<>(strategy, key -> whenLocalCacheExpired(key, strategy)));
+        markStorageBuilt(strategy);
     }
 
     @Override
@@ -81,27 +88,47 @@ public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<
 
     @Override
     protected Lookup<V> load(Cache4jKey key) {
-        return store.load(key);
+        return storage().load(key);
     }
 
     @Override
     protected void store(Cache4jKey key, V value) {
-        store.store(key, value);
+        storage().store(key, value);
     }
 
     @Override
     protected void storeNegative(Cache4jKey key) {
-        store.storeNegative(key);
+        storage().storeNegative(key);
+    }
+
+    /**
+     * 取当前容器。
+     *
+     * @return 容器
+     */
+    private CaffeineStore4j<V> storage() {
+        return this.storage.get();
+    }
+
+    /**
+     * 策略版本变了：换一个新 Caffeine 容器。
+     *
+     * @param strategy 新策略
+     */
+    @Override
+    protected void rebuildStorage(CacheStrategy strategy) {
+        super.rebuildStorage(strategy);
+        this.storage.set(new CaffeineStore4j<>(strategy, key -> whenLocalCacheExpired(key, strategy)));
     }
 
     @Override
     protected void clearStorage() {
-        store.clear();
+        storage().clear();
     }
 
     @Override
     protected void delete(String key, CacheStrategy strategySnapshot) {
-        store.delete(key);
+        storage().delete(key);
     }
 
     /**
@@ -114,7 +141,7 @@ public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<
      * @return 估算条目数
      */
     public long estimatedSize() {
-        return store.estimatedSize();
+        return storage().estimatedSize();
     }
 
     @Override

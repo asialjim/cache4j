@@ -26,6 +26,7 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -53,7 +54,13 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
     }
 
     private final CacheStrategy strategy;
-    private final CaffeineStore4j<V> store;
+    /**
+     * 副本容器。
+     *
+     * <p>不是 final：Caffeine 的 {@code maximumSize} 与 {@code expireAfterWrite} 都是
+     * 建的时候传进去的，策略的容量或 TTL 变了只能换一个新实例。</p>
+     */
+    private final AtomicReference<CaffeineStore4j<V>> storage = new AtomicReference<>();
 
     /**
      * @param strategy        缓存策略
@@ -62,8 +69,8 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
     public CaffeineStaticLocalCache4j(CacheStrategy strategy, Cache4jKeyVersionDetector versionDetector) {
         super(versionDetector);
         this.strategy = strategy;
-        this.store = new CaffeineStore4j<>(strategy,
-                key -> whenLocalCacheExpired(key, strategy));
+        this.storage.set(new CaffeineStore4j<>(strategy, key -> whenLocalCacheExpired(key, strategy)));
+        markStorageBuilt(strategy);
     }
 
     @Override
@@ -75,13 +82,15 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
 
     @Override
     public Lookup<V> lookup(Cache4jKey key, CacheStrategy strategySnapshot) {
-        Lookup<V> load = store.load(versioned(key, strategySnapshot));
+        ensureStorageUpToDate(strategySnapshot);
+        Lookup<V> load = storage().load(versioned(key, strategySnapshot));
         log.debug("[{}]-{}-{}", "Caffeine静态缓存", "读Key=" + key.localKey() + "缓存", (load.isMiss() ? "未命中" : "命中"));
         return load;
     }
 
     @Override
     public Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         return getWithRevision(key,
                 valueLoader == null ? null : () -> Lookup.hit(null, valueLoader.get()),
                 strategySnapshot);
@@ -101,6 +110,7 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
      */
     @Override
     public Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> loader, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         Lookup<V> local = lookup(key, strategy);
         if (!local.isMiss()) {
             return local;
@@ -115,9 +125,9 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
         } else {
             Cache4jKey versioned = versioned(key, strategy);
             if (loaded.optional().isEmpty()) {
-                store.storeNegative(versioned);
+                storage().storeNegative(versioned);
             } else {
-                store.store(versioned, loaded.optional().orElse(null));
+                storage().store(versioned, loaded.optional().orElse(null));
             }
         }
         return loaded;
@@ -141,12 +151,13 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
 
     @Override
     public void put(Cache4jKey key, V value, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         log.debug("[{}]-{}-{}", "Caffeine静态缓存", "写Key=" + key.localKey() + "缓存", (Objects.nonNull(value) ? "正副本" : "负副本"));
         Cache4jKey versioned = versioned(key, strategySnapshot);
         if (value == null) {
-            store.storeNegative(versioned);
+            storage().storeNegative(versioned);
         } else {
-            store.store(versioned, value);
+            storage().store(versioned, value);
         }
     }
 
@@ -164,37 +175,64 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
      */
     @Override
     public void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         recordVersion(key.key(), revision, strategy);
         Cache4jKey given = new Cache4jKey(key.namespace(), key.key(),
                 Cache4jKeyVersion.defaultValueOf(key.key(), () -> revision));
         if (value == null) {
-            store.storeNegative(given);
+            storage().storeNegative(given);
         } else {
-            store.store(given, value);
+            storage().store(given, value);
         }
     }
 
     @Override
     public void putSync(Cache4jKey key, V value, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         // STATIC 的 put 本来就是同步写本地，两者等价
         put(key, value, strategySnapshot);
     }
 
     @Override
     public void evict(Cache4jKey key, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         delete(key.key(), strategySnapshot);
     }
 
     @Override
     public void clear(CacheStrategy strategySnapshot) {
-        store.clear();
+        ensureStorageUpToDate(strategySnapshot);
+        storage().clear();
     }
 
     // ------------------------------------------------------------------ 父类钩子
 
     @Override
     protected void delete(String key, CacheStrategy strategySnapshot) {
-        store.delete(key);
+        ensureStorageUpToDate(strategySnapshot);
+        storage().delete(key);
+    }
+
+    /**
+     * 取当前容器。
+     *
+     * @return 容器
+     */
+    private CaffeineStore4j<V> storage() {
+        return this.storage.get();
+    }
+
+    /**
+     * 策略版本变了：换一个新 Caffeine 容器。
+     *
+     * <p>新实例按新策略的容量与 TTL 建，旧副本随旧实例一起丢弃——
+     * 那是唯一能让"改配置生效"的办法，Caffeine 的这两项都没有运行时修改接口。</p>
+     *
+     * @param strategy 新策略
+     */
+    @Override
+    protected void rebuildStorage(CacheStrategy strategy) {
+        this.storage.set(new CaffeineStore4j<>(strategy, key -> whenLocalCacheExpired(key, strategy)));
     }
 
     /**
@@ -244,7 +282,7 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
      */
     @SuppressWarnings("unused")
     public long estimatedSize() {
-        return store.estimatedSize();
+        return storage().estimatedSize();
     }
 
     @Override

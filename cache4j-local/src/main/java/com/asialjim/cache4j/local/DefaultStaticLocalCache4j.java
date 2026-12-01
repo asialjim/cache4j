@@ -24,6 +24,7 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -38,7 +39,14 @@ import java.util.function.Supplier;
  */
 public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V> {
     private final CacheStrategy cacheStrategy;
-    private final BoundedMap4j<String, LocalEntry<V>> boundedMap4j;
+
+    /**
+     * 副本容器。
+     *
+     * <p>不是 final：策略的容量变了必须换一个新容器——{@code BoundedMap4j} 的容量
+     * 是构造时定的，改不了。</p>
+     */
+    private final AtomicReference<BoundedMap4j<String, LocalEntry<V>>> storage = new AtomicReference<>();
 
     public static StaticLocalCache4j.Provider provider(Cache4jKeyVersionDetector centralCache4jKeyVersionDetector){
         return new Provider() {
@@ -52,13 +60,47 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
     public DefaultStaticLocalCache4j(CacheStrategy cacheStrategy, Cache4jKeyVersionDetector centralCache4jKeyVersionDetector) {
         super(centralCache4jKeyVersionDetector);
         this.cacheStrategy = cacheStrategy;
-        int capacity = Optional.ofNullable(cacheStrategy.localMaxSize()).map(Supplier::get).orElse(10_000L).intValue();
-        boundedMap4j = BoundedMap4j.lru(capacity);
+        this.storage.set(newStorage(cacheStrategy));
+        markStorageBuilt(cacheStrategy);
+    }
+
+    /**
+     * 按策略建一个新容器。
+     *
+     * @param strategy 策略
+     * @return 按 {@code localMaxSize} 定容量的 LRU 容器
+     */
+    private static <V> BoundedMap4j<String, LocalEntry<V>> newStorage(CacheStrategy strategy) {
+        int capacity = Optional.ofNullable(strategy.localMaxSize())
+                .map(Supplier::get).orElse(10_000L).intValue();
+        return BoundedMap4j.lru(capacity);
+    }
+
+    /**
+     * 取当前容器。
+     *
+     * @return 容器
+     */
+    private BoundedMap4j<String, LocalEntry<V>> storage() {
+        return this.storage.get();
+    }
+
+    /**
+     * 策略版本变了：换一个按新容量建的空容器。
+     *
+     * <p>旧副本一律丢弃——它们是按旧策略的 TTL 与容量放进去的，留着只会让行为难以解释。</p>
+     *
+     * @param strategy 新策略
+     */
+    @Override
+    protected void rebuildStorage(CacheStrategy strategy) {
+        this.storage.set(newStorage(strategy));
     }
 
     @Override
     protected void delete(String key, CacheStrategy strategy) {
-        boundedMap4j.remove(key);
+        ensureStorageUpToDate(strategy);
+        this.storage().remove(key);
     }
 
     @Override
@@ -68,6 +110,7 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
 
     @Override
     public Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         return getWithRevision(key,
                 valueLoader == null ? null : () -> Lookup.hit(null, valueLoader.get()),
                 strategySnapshot);
@@ -87,6 +130,7 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
      */
     @Override
     public Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> loader, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         Lookup<V> lookup = this.lookup(key, strategy);
         if (!lookup.isMiss()) {
             // 命中（含负副本）直接返回，不再回源
@@ -124,11 +168,12 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
 
     @Override
     public Lookup<V> lookup(Cache4jKey key, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         return lookup(key.key(), strategySnapshot);
     }
 
     private Lookup<V> lookup(String key, CacheStrategy strategySnapshot) {
-        LocalEntry<V> local = this.boundedMap4j.get(key);
+        LocalEntry<V> local = this.storage().get(key);
         if (Objects.isNull(local))
             return Lookup.miss();
         if (local.expired(System.currentTimeMillis()))
@@ -155,9 +200,10 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
 
     @Override
     public void put(Cache4jKey key, V value, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         Long version = super.version(key.key(), strategySnapshot);
         LocalEntry<V> entry = new LocalEntry<>(version, strategySnapshot.expireAt(value), value);
-        this.boundedMap4j.put(key.key(),entry);
+        this.storage().put(key.key(), entry);
     }
 
     /**
@@ -176,13 +222,15 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
      */
     @Override
     public void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         recordVersion(key.key(), revision, strategy);
         LocalEntry<V> entry = new LocalEntry<>(revision, strategy.expireAt(value), value);
-        this.boundedMap4j.put(key.key(), entry);
+        this.storage().put(key.key(), entry);
     }
 
     @Override
     public void putSync(Cache4jKey key, V value, CacheStrategy strategySnapshot) {
+        ensureStorageUpToDate(strategySnapshot);
         // 不需要额外同步：底层 BoundedMap4j.put 已经加锁。
         // 之前的 synchronized (key.key()) 既多余又危险——锁的是 String，
         // 内容相同但不是同一实例时根本不互斥，等于给自己一个"已同步"的错觉。
@@ -191,11 +239,13 @@ public final class DefaultStaticLocalCache4j<V> extends AbstractStaticLocalCache
 
     @Override
     public void evict(Cache4jKey key, CacheStrategy strategySnapshot) {
-        this.boundedMap4j.remove(key.key());
+        ensureStorageUpToDate(strategySnapshot);
+        this.storage().remove(key.key());
     }
 
     @Override
     public void clear(CacheStrategy strategySnapshot) {
-        this.boundedMap4j.clear();
+        ensureStorageUpToDate(strategySnapshot);
+        this.storage().clear();
     }
 }

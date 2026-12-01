@@ -16,22 +16,16 @@
 
 package com.asialjim.cache4j.local;
 
-import com.asialjim.cache4j.Cache4jHotKeyDetector;
-import com.asialjim.cache4j.Cache4jKey;
-import com.asialjim.cache4j.Cache4jKeyVersion;
-import com.asialjim.cache4j.Cache4jKeyVersionDetector;
-import com.asialjim.cache4j.HotKeyStatus;
-import com.asialjim.cache4j.Lookup;
+import com.asialjim.cache4j.*;
 import com.asialjim.cache4j.level.DynamicLocalCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -211,13 +205,39 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
 
     // ------------------------------------------------------------------ StrategyCache4j
 
+    /**
+     * 策略版本变了：除了子类换容器，热点判定的全部状态也要作废。
+     *
+     * <p>这些表（热 key 集合、窗口、草图、冷却、待上报增量……）都是按旧策略的
+     * 阈值与容量建的——窗口宽度、热 key 上限、候选容量全都变了，留着只会让
+     * 新策略下的判定从一个错误的历史状态出发。</p>
+     *
+     * @param strategy 新策略
+     */
+    @Override
+    protected void rebuildStorage(CacheStrategy strategy) {
+        clearStorage();
+        hotKeys.clear();
+        windows.clear();
+        sketches.clear();
+        cooldowns.clear();
+        pendingDelta.clear();
+        nextLocalSweepAt.clear();
+        coolStreaks.clear();
+        lastVerdicts.clear();
+        nextSyncAt.clear();
+        syncing.clear();
+    }
+
     @Override
     public final Lookup<V> lookup(Cache4jKey key, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         return read(key, strategy).lookup();
     }
 
     @Override
     public final Lookup<V> get(Cache4jKey key, Supplier<V> valueLoader, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         return getWithRevision(key,
                 valueLoader == null ? null : () -> Lookup.hit(null, valueLoader.get()),
                 strategy);
@@ -240,6 +260,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      */
     @Override
     public final Lookup<V> getWithRevision(Cache4jKey key, Supplier<Lookup<V>> loader, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         Read4j<V> result = read(key, strategy);
         if (!result.lookup().isMiss()) {
             // 正命中 / 负命中都直接返回，不回源也不回填
@@ -298,6 +319,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      */
     @Override
     public final void put(Cache4jKey key, V value, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         // DYNAMIC：写不落本地。本地副本只由读路径回填。
     }
 
@@ -318,6 +340,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      */
     @Override
     public void putWithRevision(Cache4jKey key, V value, long revision, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         if (!hot(key.key(), strategy)) {
             LOGGER.debug("[{}]-{}-{}", "热key判定", "写路径跳过",
                     "ns=" + strategy.namespace() + " key=" + key.key() + " 未升热,不占本地");
@@ -340,12 +363,14 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
 
     @Override
     public final void evict(Cache4jKey key, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         // 只失效数据，不动热点身份：热点由"读频次"决定，与值是否新鲜无关
         delete(key.key(), strategy);
     }
 
     @Override
     public final void clear(CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         String namespace = strategy.namespace();
         hotKeys.remove(namespace);
         windows.remove(namespace);
@@ -364,6 +389,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
 
     @Override
     public final Map<String, Long> partitionVersion(Set<String> keys, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         return super.centralCache4jKeyVersionDetector.partitionVersion(keys, strategy);
     }
 
@@ -381,6 +407,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      * @return 是否允许本地持有该 key
      */
     public final boolean access(String key, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         long now = System.currentTimeMillis();
         BoundedSet4j<String> hotSet = hotSet(strategy);
 
@@ -424,6 +451,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      * 观测不该影响淘汰顺序。</p>
      */
     public final boolean hot(String key, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         return hotSet(strategy).peek(key);
     }
 
@@ -438,6 +466,7 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      * @param strategy 缓存策略
      */
     protected final void whenCooled(String key, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         LOGGER.debug("[{}]-{}-{}", "热key判定", "降热",
                 "ns=" + strategy.namespace() + " key=" + key + " 冷却=" + cooldownMillis(strategy) + "ms");
         hotSet(strategy).remove(key);

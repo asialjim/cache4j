@@ -25,6 +25,7 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -40,7 +41,13 @@ import java.util.function.Supplier;
  */
 public final class DefaultDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<V> {
     private final CacheStrategy cacheStrategy;
-    private final BoundedMap4j<String, LocalEntry<V>> boundedMap4j;
+
+    /**
+     * 副本容器。
+     *
+     * <p>不是 final：策略的容量变了必须换新容器——{@code BoundedMap4j} 的容量构造时定死。</p>
+     */
+    private final AtomicReference<BoundedMap4j<String, LocalEntry<V>>> storage = new AtomicReference<>();
 
     public static DynamicLocalCache4j.Provider provider(
             Cache4jKeyVersionDetector versionDetector, Cache4jHotKeyDetector hotKeyDetector
@@ -63,12 +70,13 @@ public final class DefaultDynamicLocalCache4j<V> extends AbstractDynamicLocalCac
         super(versionDetector, hotKeyDetector);
         this.cacheStrategy = cacheStrategy;
         int capacity = Optional.ofNullable(cacheStrategy.localMaxSize()).map(Supplier::get).orElse(10_000L).intValue();
-        boundedMap4j = BoundedMap4j.lru(capacity);
+        this.storage.set(newStorage(cacheStrategy));
+        markStorageBuilt(cacheStrategy);
     }
 
     @Override
     protected Lookup<V> load(Cache4jKey key) {
-        LocalEntry<V> local = this.boundedMap4j.get(key.key());
+        LocalEntry<V> local = this.storage().get(key.key());
         if (Objects.isNull(local))
             return Lookup.miss();
         if (local.expired(System.currentTimeMillis()))
@@ -89,14 +97,14 @@ public final class DefaultDynamicLocalCache4j<V> extends AbstractDynamicLocalCac
     protected void store(Cache4jKey key, V value) {
         long version = currentVersion(key);
         LocalEntry<V> entry = new LocalEntry<>(version, getCacheStrategy().expireAt(value), value);
-        this.boundedMap4j.put(key.key(), entry);
+        this.storage().put(key.key(), entry);
     }
 
     @Override
     protected void storeNegative(Cache4jKey key) {
         long version = currentVersion(key);
         LocalEntry<V> entry = new LocalEntry<>(version, getCacheStrategy().expireAt(null), null);
-        this.boundedMap4j.put(key.key(), entry);
+        this.storage().put(key.key(), entry);
     }
 
     /**
@@ -123,14 +131,47 @@ public final class DefaultDynamicLocalCache4j<V> extends AbstractDynamicLocalCac
         return fromTable == null ? 0L : fromTable;
     }
 
+    /**
+     * 按策略建一个新容器。
+     *
+     * @param strategy 策略
+     * @return 按 {@code localMaxSize} 定容量的容器
+     */
+    private static <V> BoundedMap4j<String, LocalEntry<V>> newStorage(CacheStrategy strategy) {
+        int capacity = Optional.ofNullable(strategy.localMaxSize()).map(Supplier::get).orElse(10_000L).intValue();
+        return BoundedMap4j.lru(capacity);
+    }
+
+    /**
+     * 取当前容器。
+     *
+     * @return 容器
+     */
+    private BoundedMap4j<String, LocalEntry<V>> storage() {
+        return this.storage.get();
+    }
+
+    /**
+     * 策略版本变了：换一个按新容量建的空容器。
+     *
+     * <p>热点判定的那些表由父类 {@code AbstractDynamicLocalCache4j} 一并清掉。</p>
+     *
+     * @param strategy 新策略
+     */
+    @Override
+    protected void rebuildStorage(CacheStrategy strategy) {
+        super.rebuildStorage(strategy);
+        this.storage.set(newStorage(strategy));
+    }
+
     @Override
     protected void clearStorage() {
-        this.boundedMap4j.clear();
+        this.storage().clear();
     }
 
     @Override
     protected void delete(String key, CacheStrategy strategy) {
-        this.boundedMap4j.remove(key);
+        this.storage().remove(key);
     }
 
     @Override

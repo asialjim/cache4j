@@ -20,13 +20,13 @@ import com.asialjim.cache4j.Cache4jKeyVersion;
 import com.asialjim.cache4j.Cache4jKeyVersionDetector;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.RequiredArgsConstructor;
-
-import java.util.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -58,6 +58,18 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     private final Map<String, Map<Integer, BoundedSet4j<String>>> partitionMap = new ConcurrentHashMap<>();
     private final Map<String, BoundedMap4j<String, Long>> strategyKeyVersionMap = new ConcurrentHashMap<>();
 
+    /**
+     * 当前底层存储是按哪一版策略建的。
+     *
+     * <p>策略里的容量、TTL 这类参数是<b>容器创建时</b>就定死的（Caffeine 的
+     * {@code maximumSize}/{@code expireAfter}、{@code BoundedMap4j} 的容量），
+     * 之后改不动。所以配置变更只能靠<b>重建存储</b>来生效。</p>
+     *
+     * <p>用 {@link AtomicReference} 而不是普通字段：读路径极频繁，一个 volatile 读
+     * 就够了，不需要为了"是否是最新版本"去抢锁。</p>
+     */
+    private final AtomicReference<Integer> storageStrategyVersion = new AtomicReference<>();
+
     private BoundedMap4j<String, Long> newVersionMap(int capacity) {
         return BoundedMap4j.lru(capacity);
     }
@@ -78,6 +90,7 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
 
     @Override
     public final Cache4jKeyVersion keyVersion(String key, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         // 对账
         reconcileIfAbsent(key, strategy);
         return Cache4jKeyVersion.defaultValueOf(key, () -> version(key, strategy));
@@ -164,6 +177,106 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
+     * 确保底层存储与传入策略的版本一致；不一致就重建。
+     *
+     * <h2>为什么需要它</h2>
+     * <p>策略里的容量与 TTL 是<b>容器创建时</b>定死的——Caffeine 的
+     * {@code maximumSize}/{@code expireAfterWrite}、{@code BoundedMap4j} 的容量，
+     * 都是建的时候传进去的，之后没有接口能改。所以运维在库里调整了这些参数，
+     * 光让门面层读到新策略没用，必须把存储本身换掉。</p>
+     *
+     * <h2>为什么比的是 {@code version()} 而不是策略对象</h2>
+     * <p>{@code CacheStrategyReader} 每次都从属性对象现算一个新的
+     * {@code CacheStrategy}，对象身份永远不同——比身份会导致每次读都重建。
+     * {@code version()} 是运维显式递增的版本号，是唯一稳定的判据。</p>
+     *
+     * <h2>重建会丢光本地副本</h2>
+     * <p>这是必然的，也是应该的：策略都换了，旧副本是按旧 TTL、旧容量放进去的，
+     * 留着只会让行为难以解释。重建后这个 namespace 的本地缓存从零开始。</p>
+     *
+     * <h2>并发</h2>
+     * <p>先用一次无锁读挡掉常态（绝大多数调用），真需要重建时才进同步块，
+     * 并且进去后双检——重建是低频事件，不值得为了它让每次读都抢锁。</p>
+     *
+     * @param strategy 本次操作使用的策略
+     */
+    protected final void ensureStorageUpToDate(CacheStrategy strategy) {
+        int latest = strategyVersionOf(strategy);
+        Integer current = storageStrategyVersion.get();
+        if (current != null && current == latest) {
+            return;
+        }
+        if (current == null) {
+            // 还没记过版本：构造时建的那个容器本来就是按当前策略来的，直接认下来。
+            // 这里不能走重建——首次调用若触发重建，会把构造后刚积累的状态（比如已经
+            // 读热的热 key）全部清掉，表现成"第一次写就丢缓存"。
+            storageStrategyVersion.compareAndSet(null, latest);
+            return;
+        }
+        synchronized (this) {
+            current = storageStrategyVersion.get();
+            if (current != null && current == latest) {
+                // 双检：等待期间别的线程已经重建好了
+                return;
+            }
+            // 先把版本标记成新的，再重建。
+            // 顺序不能反：rebuildStorage 里丢弃旧容器时，存储层的淘汰回调
+            // （如 Caffeine 的 removalListener）会反向调到 whenLocalCacheExpired，
+            // 那个入口也要做版本检查。若此时版本还是旧的，就会判定"又该重建"，
+            // 而 synchronized 可重入、不会挡住，于是变成无限递归。
+            storageStrategyVersion.set(latest);
+            // 旧策略留下的状态一律作废：版本表、对账时刻、分区索引都按旧参数建的
+            strategyVersionMap.clear();
+            reconcileTimeMap.clear();
+            partitionMap.clear();
+            strategyKeyVersionMap.clear();
+            rebuildStorage(strategy);
+            LOGGER.debug("[{}]-{}-{}", "版本对账", "重建本地存储","ns=" + strategy.namespace() + " version " + current + " -> " + latest+ "（本地副本已全部失效）");
+        }
+    }
+
+    /**
+     * 记下"当前容器是按哪一版策略建的"。
+     *
+     * <p>子类在构造器里建完容器后调用一次。有了这个基准，
+     * {@link #ensureStorageUpToDate} 才能在首次调用时直接放行，
+     * 而不是把构造后的初始状态误当成"需要重建"。</p>
+     *
+     * <p>即便子类忘了调，{@code ensureStorageUpToDate} 也会在第一次遇到
+     * {@code null} 时把当前版本认下来——只是那样第一次调用就少了一层语义保护。</p>
+     *
+     * @param strategy 构造容器时使用的策略
+     */
+    protected final void markStorageBuilt(CacheStrategy strategy) {
+        storageStrategyVersion.set(strategyVersionOf(strategy));
+    }
+
+    /**
+     * 按新策略重建底层存储。
+     *
+     * <p>由子类实现：只有它知道自己的容器是什么（{@code BoundedMap4j}、Caffeine、
+     * 或者一堆热点判定用的表）。父类负责判断"要不要重建"，子类负责"怎么重建"。</p>
+     *
+     * @param strategy 新策略
+     */
+    protected abstract void rebuildStorage(CacheStrategy strategy);
+
+    /**
+     * 取策略的版本号，{@code null} 一律当 0。
+     *
+     * @param strategy 策略
+     * @return 版本号；未配置时为 0
+     */
+    private static int strategyVersionOf(CacheStrategy strategy) {
+        Supplier<Integer> supplier = strategy.version();
+        if (supplier == null) {
+            return 0;
+        }
+        Integer version = supplier.get();
+        return version == null ? 0 : version;
+    }
+
+    /**
      * 把调用方指定的版本记进本地版本表。
      *
      * <p>与"读时顺手记版本"不同：这里的版本来自中央的写入返回值，
@@ -176,6 +289,7 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
      * @param strategy 策略
      */
     protected void recordVersion(String key, long revision, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         keyVersionMap(strategy).put(key, revision);
         LOGGER.debug("[{}]-{}-{}", "版本对账", "记版本",
                 "ns=" + strategy.namespace() + " key=" + key + " version=" + revision);
@@ -225,6 +339,7 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
      * @param strategy 策略
      */
     protected void whenLocalCacheExpired(Set<String> keys, CacheStrategy strategy) {
+        ensureStorageUpToDate(strategy);
         Map<Integer, BoundedSet4j<String>> map = this.partitionMap.get(strategy.namespace());
         if (Objects.nonNull(map)) {
             map.forEach((k, v) -> keys.forEach(v::remove));
