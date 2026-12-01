@@ -113,7 +113,17 @@ final class FrequencySketch {
     }
 
     /**
-     * 窗口到了就整体衰减；用 CAS 保证只有一个线程执行清零。
+     * 窗口到期就把整张计数表减半，模拟"旧访问逐渐被遗忘"。
+     *
+     * <p>用 CAS 抢"谁来执行这次衰减"：并发下只有一个线程真正做 {@link #reset()}，
+     * 其余线程直接返回。整表清零本身是 O(width) 的，如果每个线程都做一遍，
+     * 高并发下会变成纯粹的自伤。</p>
+     *
+     * <p>新窗口的起点取自 {@code nowMillis + windowMillis}，而不是在上一个窗口的基础上累加。
+     * 这意味着如果某次衰减被延迟了很久，后续窗口会顺延而不是补做——
+     * 热度统计只需要大致准确，补做历史窗口没有意义。</p>
+     *
+     * @param nowMillis 当前时刻（毫秒）
      */
     private void rotateIfNeeded(long nowMillis) {
         long next = nextResetMillis.get();

@@ -100,7 +100,19 @@ public final class DefaultDynamicLocalCache4j<V> extends AbstractDynamicLocalCac
     }
 
     /**
-     * 当前版本：优先取 key 上带的（与中央刚同步过的那次一致），取不到再回落版本表。
+     * 取这个 key 当前应记的版本。
+     *
+     * <h2>为什么优先取 key 上带的</h2>
+     * <p>带版本的 key 是本次读<b>刚从中央同步回来的</b>那个版本——用它写下副本，
+     * "副本的版本"与"读的那一刻中央的版本"天然一致，不会出现"拿 A 时刻的数据
+     * 配 B 时刻的版本"这种让对账永远对不上的组合。</p>
+     *
+     * <h2>回落版本表</h2>
+     * <p>key 上没带版本时（不走中央的路径、或版本未知）才查本地版本表。
+     * 都取不到就给 0，与 {@code AbstractVersionedLocalCache4j#version} 的兜底一致。</p>
+     *
+     * @param key 带版本的 key
+     * @return 当前版本；未知时为 0
      */
     private long currentVersion(Cache4jKey key) {
         Long fromKey = key.versionSupplier() == null ? null : key.versionSupplier().get();

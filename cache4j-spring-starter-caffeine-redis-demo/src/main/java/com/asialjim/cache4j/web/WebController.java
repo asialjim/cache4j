@@ -176,6 +176,19 @@ public class WebController {
     /**
      * 包一层观测：耗时 + 累计查询次数。
      */
+    /**
+     * 包一层观测：本次耗时 + 累计回源次数。
+     *
+     * <p>耗时用 {@code System.nanoTime()} 而不是 {@code currentTimeMillis}——
+     * 后者精度只到毫秒且受系统时钟调整影响，而这里要区分的是"本地命中(微秒级)"
+     * 与"回源(毫秒级)"的量级差。</p>
+     *
+     * <p>回源次数是<b>累计</b>值，分段观察前要先调 {@code POST /demo/reset} 清零。</p>
+     *
+     * @param strategy 策略名，仅用于回显
+     * @param action   实际调用
+     * @return 观测结果
+     */
     private Map<String, Object> timed(String strategy, java.util.function.Supplier<Object> action) {
         long start = System.nanoTime();
         Object value = action.get();

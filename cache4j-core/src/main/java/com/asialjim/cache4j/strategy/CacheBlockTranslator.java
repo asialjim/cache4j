@@ -27,12 +27,37 @@ import lombok.NoArgsConstructor;
 public class CacheBlockTranslator {
     public static final CacheBlockTranslator INSTANCE = new CacheBlockTranslator();
 
+    /**
+     * 只给命名空间时，翻译出一份默认策略。
+     *
+     * <p>用于<b>代码里没有声明</b>这个 namespace、但运行期被问到的情形——
+     * 典型是 {@code @Cacheable(cacheNames = "拼错的名字")}，或者库自己要用一个
+     * 内部 namespace 却懒得写枚举。</p>
+     *
+     * <p>本地策略固定用 {@code DYNAMIC} 而不是 {@code STATIC}：没声明的 namespace
+     * 我们不知道它的访问分布，贸然全量缓存本地，遇到大基数的 key 会直接把堆撑爆。
+     * DYNAMIC 只在真正热起来之后才占本地空间，是这种情况下唯一安全的默认。</p>
+     *
+     * <p>这也解释了为什么"cacheName 拼错"不会报错、只是行为不对：
+     * 默认策略会让它<b>照常工作</b>，只是策略不是你声明的那份。</p>
+     *
+     * @param namespace 命名空间
+     * @return 默认策略属性
+     */
     public CacheStrategyProperty translate(String namespace) {
         return translate(namespace, namespace + "默认策略", LocalStrategy.DYNAMIC.name());
     }
 
     /**
-     * 将缓存块翻译为缓存策略
+     * 把一个 {@link CacheBlock} 声明翻译成策略属性。
+     *
+     * <p>{@code CacheBlock} 只提供三件事——命名空间、描述、本地策略——
+     * 其余调优参数（容量、TTL、热度阈值等）一律取本翻译器的默认值。
+     * 所以枚举适合声明"有哪些缓存、各用什么策略"，细粒度调优该交给
+     * 可持久化的策略仓库（数据库那一层），而不是堆在代码里。</p>
+     *
+     * @param cacheBlock 缓存块声明
+     * @return 策略属性
      */
     public CacheStrategyProperty translate(CacheBlock cacheBlock) {
         return translate(cacheBlock.getNamespace(), cacheBlock.getDescription(), cacheBlock.getLocalStrategy().name());

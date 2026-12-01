@@ -113,6 +113,16 @@ public class DatabaseCacheStrategyDataSource implements CacheStrategyDataSource 
     /**
      * 按命名空间取一行。
      */
+    /**
+     * 按命名空间取一行策略配置。
+     *
+     * <p>不做进程内缓存：本方法只在该 namespace <b>第一次</b>被问到时调用一次
+     * （上层 {@code CacheStrategyReader} 有自举缓存），查询频率等于 namespace 数量，
+     * 不是请求数量。再加一层缓存只会让"改库要重启"变成"改库要重启而且还要等本地过期"。</p>
+     *
+     * @param namespace 命名空间
+     * @return 库里那一行；没有返回 {@code null}
+     */
     private CacheStrategyEntity load(String namespace) {
         return this.mapper.selectOneById(namespace);
     }

@@ -197,6 +197,12 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     /**
      * 清空存储（{@link #clear} 时调用）。
      */
+    /**
+     * 清空底层存储。
+     *
+     * <p>只清"数据"，不动本骨架维护的那一堆表（热 key 集合、窗口、草图、冷却、版本）。
+     * 那些由骨架自己在需要时重置，交给实现类去碰只会造成状态不一致。</p>
+     */
     protected abstract void clearStorage();
 
     // ------------------------------------------------------------------ StrategyCache4j
@@ -409,7 +415,17 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     }
 
     /**
-     * 把逻辑 key 换成带版本的 key：版本进 key，版本一变 key 就变，旧副本自然不命中。
+     * 把逻辑 key 换成带版本的 key。
+     *
+     * <p>DYNAMIC 策略下版本同样进 key：只有升热之后才会往本地写副本，但写进去之后
+     * 仍然需要版本机制来发现"别处已经改过了"。版本一变 key 就变，旧副本自然不命中。</p>
+     *
+     * <p>拿不到版本时原样返回，退化成不做版本区分——保守方向，见
+     * {@code CaffeineStaticLocalCache4j#versioned} 的说明。</p>
+     *
+     * @param key      逻辑 key
+     * @param strategy 策略
+     * @return 带版本的 key；版本未知时返回入参
      */
     private Cache4jKey versioned(Cache4jKey key, CacheStrategy strategy) {
         Cache4jKeyVersion version = keyVersion(key.key(), strategy);

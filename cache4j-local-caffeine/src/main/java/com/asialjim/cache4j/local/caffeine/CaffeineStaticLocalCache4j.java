@@ -132,12 +132,36 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
     }
 
     /**
-     * 把逻辑 key 换成带版本的 key：版本进 key，版本一变 key 就变，旧副本自然不命中。
+     * 把逻辑 key 换成带版本的 key。
+     *
+     * <p>版本进 key 是本层唯一的失效机制：版本一变，拼出来的 {@code localKey} 就变，
+     * 旧副本<b>自然</b>不再命中，不需要遍历清理。</p>
+     *
+     * <h2>版本从哪取：优先 key 上带的</h2>
+     * <p>带版本的 key 是本次读<b>刚从中央同步回来</b>的那个版本，用它写副本，
+     * "副本的版本"与"读的那一刻中央的版本"天然一致。</p>
+     *
+     * <p>反过来如果一律查本地版本表，会出现这种情况：首次写入时本地表还是空的
+     * （版本算作 0），等第一次对账把中央的版本 1 同步下来，同一个逻辑 key 拼出的
+     * localKey 就从 {@code ...:0} 变成 {@code ...:1}——<b>数据根本没变，副本却失效了</b>。
+     * 那等于每个对账周期清空一次缓存。</p>
+     *
+     * <p>key 上没带版本时才回落本地版本表，与
+     * {@code DefaultDynamicLocalCache4j#currentVersion} 的优先级保持一致。</p>
+     *
+     * @param key   逻辑 key
+     * @param strategySnapshot 策略快照
+     * @return 带版本的 key；两处都取不到版本时返回入参
      */
     private Cache4jKey versioned(Cache4jKey key, CacheStrategy strategySnapshot) {
+        Long fromKey = key.versionSupplier() == null ? null : key.versionSupplier().get();
+        if (fromKey != null) {
+            return new Cache4jKey(key.namespace(), key.key(),
+                    Cache4jKeyVersion.defaultValueOf(key.key(), () -> fromKey));
+        }
         Cache4jKeyVersion version = keyVersion(key.key(), strategySnapshot);
         //noinspection ConstantValue
-        if (Objects.nonNull(version)) {
+        if (Objects.isNull(version)) {
             return key;
         }
         return new Cache4jKey(key.namespace(), key.key(), version);
@@ -145,6 +169,15 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
 
     /**
      * @return 当前条目数（观测用）
+     */
+    /**
+     * 本地当前条目数的估算值（观测用）。
+     *
+     * <p>取 Caffeine 的估算而非精确值：精确计数要在每次读写上加同步，
+     * 而这个数字只用来观察容量够不够，不值得为它付代价。STATIC 策略下它还会包含
+     * 尚未被 TTL 清掉的条目。</p>
+     *
+     * @return 估算条目数
      */
     public long estimatedSize() {
         return store.estimatedSize();

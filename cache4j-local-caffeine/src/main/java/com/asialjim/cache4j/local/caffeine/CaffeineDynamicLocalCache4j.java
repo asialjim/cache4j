@@ -107,6 +107,15 @@ public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<
     /**
      * @return 当前条目数（观测用）
      */
+    /**
+     * 本地当前条目数的估算值（观测用）。
+     *
+     * <p>取 Caffeine 的估算而非精确值：精确计数要在每次读写上加同步，
+     * 而这个数字只用来观察容量够不够，不值得为它付代价。DYNAMIC 策略下它还会包含
+     * 尚未被 TTL 清掉的条目。</p>
+     *
+     * @return 估算条目数
+     */
     public long estimatedSize() {
         return store.estimatedSize();
     }

@@ -72,6 +72,16 @@ public class CacheStrategyReader {
         );
     }
 
+    /**
+     * 取一个命名空间的运行时策略。
+     *
+     * <p>每次都从缓存的属性现算 {@code cacheStrategy()}，而不是缓存算好的策略对象：
+     * 缓存的应该是"配置"，不是"由配置生成的东西"。后者带 {@code Supplier}，
+     * 一旦被写进中央就再也还原不回来。</p>
+     *
+     * @param namespace 命名空间
+     * @return 运行时策略
+     */
     public CacheStrategy namespaceOf(String namespace) {
         return propertyOf(namespace).cacheStrategy();
     }
@@ -92,6 +102,14 @@ public class CacheStrategyReader {
 
     /**
      * 必要情况下，注册缓存侧录到中央缓存
+     */
+    /**
+     * 登记一份策略声明，已存在则不动。
+     *
+     * <p>"已存在就不覆盖"是刻意的：启动扫枚举时会走这条路，如果直接覆盖，
+     * 每次发版都会把运维在库里调过的参数打回代码里的默认值。</p>
+     *
+     * @param property 策略属性
      */
     public void registerIfAbsent(CacheStrategyProperty property) {
         log.debug("[{}]-{}-{}", "策略读取器", "注册策略", "namespace=" + property.getNamespace()

@@ -193,7 +193,16 @@ public abstract class AbstractCentralHotKeyDetector4j implements Cache4jHotKeyDe
     }
 
     /**
-     * 全局升热阈值摊到单节点后的窗口内次数。
+     * 升热阈值折算成"单节点在一个窗口内应该被访问多少次"。
+     *
+     * <p>GLOBAL 协调模式下配的是<b>全局</b> QPS，但每个节点的本地草图只看得到自己的流量。
+     * 所以要先按 {@code globalClientEstimate} 摊到单节点，再乘窗口秒数换算成次数。</p>
+     *
+     * <p>取不到 {@code globalHotQps} 时回落到 {@code hotThresholdQps}，再取不到用 50。
+     * 这个回退链让"只想配本地阈值、不关心全局协调"的用法也能跑起来。</p>
+     *
+     * @param strategy 策略
+     * @return 单节点在窗口内的升热次数阈值
      */
     private long hotCount(CacheStrategy strategy) {
         long global = longOf(strategy.globalHotQps(), longOf(strategy.hotThresholdQps(), 50L));
@@ -201,18 +210,44 @@ public abstract class AbstractCentralHotKeyDetector4j implements Cache4jHotKeyDe
     }
 
     /**
-     * 全局降温阈值摊到单节点后的窗口内次数。
+     * 降温阈值折算成"单节点在一个窗口内低于多少次就算冷了"。
+     *
+     * <p>与 {@link #hotCount} 同构：全局 QPS 先摊到单节点，再换成窗口内次数。
+     * 降温阈值必须显著低于升热阈值，否则刚升上热就被判冷，来回抖动。</p>
+     *
+     * @param strategy 策略
+     * @return 单节点在窗口内的降温次数阈值
      */
     private long coolCount(CacheStrategy strategy) {
         long global = longOf(strategy.globalCoolQps(), longOf(strategy.coolQps(), 15L));
         return share(global, strategy) * windowSeconds(strategy);
     }
 
+    /**
+     * 把全局 QPS 摊到单节点。
+     *
+     * <p>向上取整且最小返回 1：阈值小、节点多时，除法很容易得 0，
+     * 而"低于 0 次才算热"意味着这个 key 永远不会升热——阈值形同虚设。
+     * 保底 1 让判定至少还有意义。</p>
+     *
+     * @param globalQps 全局 QPS
+     * @param strategy  策略
+     * @return 单节点 QPS
+     */
     private static long share(long globalQps, CacheStrategy strategy) {
         long clients = Math.max(1L, intOf(strategy.globalClientEstimate(), 1));
         return Math.max(1L, (globalQps + clients - 1L) / clients);
     }
 
+    /**
+     * 热度统计窗口的长度（秒）。
+     *
+     * <p>取不到配置时用 30 秒，并且最小 1 秒——窗口为 0 会让"窗口内次数"恒为 0，
+     * 判定彻底失效。</p>
+     *
+     * @param strategy 策略
+     * @return 窗口秒数
+     */
     private static long windowSeconds(CacheStrategy strategy) {
         return Math.max(1L, longOf(strategy.hotWindow(), 30L));
     }
@@ -236,7 +271,16 @@ public abstract class AbstractCentralHotKeyDetector4j implements Cache4jHotKeyDe
     }
 
     /**
-     * 按 key 哈希分片：同一个 key 永远落在同一片，实现方可以据此做幂等或缓存。
+     * 按 key 的哈希把一批数据分成固定数量的片。
+     *
+     * <p>用 key 的哈希而不是随机或轮转，是为了让<b>同一个 key 永远落在同一片</b>——
+     * 实现方据此做幂等或按片缓存时不会因为重试而跑到别的片上去。</p>
+     *
+     * <p>片数为 1 或只有一个元素时直接原样返回，省掉分组开销。</p>
+     *
+     * @param chunk      待分片的数据
+     * @param partitions 片数
+     * @return 分好的片
      */
     private static List<Map<String, Long>> shard(Map<String, Long> chunk, int partitions) {
         if (partitions <= 1 || chunk.size() <= 1) {

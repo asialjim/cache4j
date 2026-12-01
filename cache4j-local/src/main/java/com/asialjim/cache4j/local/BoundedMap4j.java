@@ -259,6 +259,13 @@ public final class BoundedMap4j<K, V> {
     /**
      * @return 当前条目数（≤ 容量）
      */
+    /**
+     * 当前条目数。
+     *
+     * <p>是估算还是精确取决于实现：本类用无锁结构，并发下可能比真实值略滞后一瞬。</p>
+     *
+     * @return 条目数
+     */
     public int size() {
         synchronized (lock) {
             return map.size();
@@ -268,11 +275,24 @@ public final class BoundedMap4j<K, V> {
     /**
      * @return 是否为空
      */
+    /**
+     * 是否为空。
+     *
+     * @return {@code true} 表示当前没有任何条目
+     */
     public boolean isEmpty() {
         return size() == 0;
     }
 
     /**
+     * @return 容量上限
+     */
+    /**
+     * 容量上限。
+     *
+     * <p>是构造时定下的硬上限，不是"当前还能放多少"。达到上限后按淘汰策略挤掉旧条目，
+     * 而不是拒绝写入——缓存永远不该因为满了就让调用方失败。</p>
+     *
      * @return 容量上限
      */
     public int capacity() {
@@ -282,12 +302,25 @@ public final class BoundedMap4j<K, V> {
     /**
      * @return 累计淘汰条数（观测用）
      */
+    /**
+     * 累计被淘汰的条目数（自构造以来）。
+     *
+     * <p>这是判断"容量配得够不够"的第一手依据：持续增长说明一直在挤掉旧条目，
+     * 缓存命中率被容量卡住了，该放大 {@code localMaxSize} 或者换策略。</p>
+     *
+     * @return 累计淘汰数
+     */
     public long evictedCount() {
         return evictedCount.sum();
     }
 
     /**
      * 清空全部条目（不计入淘汰数）。
+     */
+    /**
+     * 清空全部条目。
+     *
+     * <p>不清淘汰计数——那是历史统计，清空数据不等于"从来没淘汰过"。</p>
      */
     public void clear() {
         synchronized (lock) {

@@ -51,6 +51,14 @@ public abstract class AbstractRedisKeyVersionDetector4j extends AbstractCentralK
     /**
      * @return Redis 客户端
      */
+    /**
+     * 提供 Redis 客户端。
+     *
+     * <p>骨架不关心客户端从哪来（Spring 注入、手工构造都可能），
+     * 只要求子类把它交出来。版本相关的读写在父类里统一实现。</p>
+     *
+     * @return Redis 客户端
+     */
     protected abstract RedisClient4j<?> client();
 
     @Override

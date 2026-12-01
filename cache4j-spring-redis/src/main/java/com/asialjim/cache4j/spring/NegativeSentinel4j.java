@@ -75,7 +75,15 @@ public class NegativeSentinel4j {
     public static final NegativeSentinel4j INSTANCE = new NegativeSentinel4j();
 
     /**
-     * Jackson 反序列化需要可访问的无参构造。
+     * 供反序列化使用的无参构造。
+     *
+     * <p>必须存在且可访问：Jackson 还原一个对象时要先把它 new 出来再填属性，
+     * 只有私有构造的话会直接失败。</p>
+     *
+     * <p>反过来，这个类也<b>不能</b>是 {@code final}——{@code final} 类不会写出类型信息，
+     * 读回来只是个 {@code LinkedHashMap}，{@code instanceof} 判不出来，
+     * <b>防穿透随之静默失效</b>。这三个条件（有属性、非 final、有公开无参构造）
+     * 缺任何一个都会让负副本无法往返。</p>
      */
     public NegativeSentinel4j() {
     }

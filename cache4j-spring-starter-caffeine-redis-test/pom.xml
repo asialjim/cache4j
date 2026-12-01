@@ -37,7 +37,7 @@
             <version>${lettuce.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- 值用 JSON 序列化：GenericJackson2JsonRedisSerializer 依赖 Jackson -->
+        <!-- 值用 JSON 序列化：GenericJacksonJsonRedisSerializer 依赖 Jackson -->
         <!--suppress VulnerableLibrariesLocal -->
         <dependency>
             <groupId>tools.jackson.core</groupId>

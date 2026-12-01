@@ -45,6 +45,18 @@ public class UnUsableCentralCache4j<V> extends AbstractCentralCache4j<V> {
     /**
      * @return 供装配链使用的 Provider
      */
+    /**
+     * 提供一个"什么都做不了"的中央缓存工厂。
+     *
+     * <p>用在<b>没有配置中央</b>的场景：本地单机跑、或者只想用本地缓存。
+     * 返回的实例每个方法都只记一条日志然后当作未命中/忽略，
+     * 上层拿到的行为等价于"中央不存在"，但<b>不需要在调用方到处判空</b>。</p>
+     *
+     * <p>这是刻意选择的空对象模式而不是 {@code null}：让"没中央"和"中央故障"
+     * 走同一条代码路径，少一类分支就少一类空指针。</p>
+     *
+     * @return 中央缓存工厂
+     */
     public static CentralCache4j.Provider provider() {
         return UnUsableCentralCache4j::new;
     }

@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Assumptions;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
@@ -112,7 +111,7 @@ final class RedisTestSupport {
      * @param factory 连接工厂
      * @param prefix  要清空的前缀
      */
-    static void cleanup(LettuceConnectionFactory factory, String prefix) {
+    static void cleanup(LettuceConnectionFactory factory, @SuppressWarnings("SameParameterValue") String prefix) {
         try (var connection = factory.getConnection()) {
             var keys = connection.keyCommands().keys((prefix + "*").getBytes(java.nio.charset.StandardCharsets.UTF_8));
             if (keys != null && !keys.isEmpty()) {

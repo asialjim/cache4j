@@ -86,7 +86,16 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
 
 
     /**
-     * 获取本地版本号
+     * 读本地记录的版本号。
+     *
+     * <p>整个版本表不存在、或表里没有这个 key 时返回 {@code 0L}，<b>不</b>返回 {@code null}。
+     * 版本比较只看"相不相等"，一个稳定的 {@code 0L} 意味着"未知版本"，
+     * 与中央的某个具体版本比下来必然是"不一致"，于是触发一次回源——
+     * 这是保守方向的偏差，宁可多回源一次，也不会把旧副本当成新的用。</p>
+     *
+     * @param key      逻辑 key
+     * @param strategy 策略
+     * @return 本地版本；未知时为 0
      */
     protected Long version(String key, CacheStrategy strategy) {
         BoundedMap4j<String, Long> versionMap = strategyKeyVersionMap.get(strategy.namespace());
@@ -109,7 +118,20 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
-     * 判定是否需要对账:判定依据：根据缓存策略计算的时间信号量
+     * 判断此刻是否该做一次对账，并顺手推进下一次的时间点。
+     *
+     * <h2>首次设点不做 I/O</h2>
+     * <p>第一次调用只把下一次时刻记下来、返回 {@code false}，不打中央。
+     * 冷启动时第一个请求若顺手触发对账，等于给启动路径加了一次额外的中央往返，
+     * 而那时本地压根没有副本需要核对。代价是首次对账延后一个周期。</p>
+     *
+     * <h2>到点即推进，不等对账结果</h2>
+     * <p>时间点在这里就往前推了，不管后面的对账成不成功。失败时由
+     * {@link #postponeReconcile} 单独改成退避时刻——两者是"正常节拍"与"故障节拍"，
+     * 不该混在同一个计数器里。</p>
+     *
+     * @param strategy 策略
+     * @return {@code true} 表示这一次访问应当执行对账
      */
     protected boolean reconcileNeed(CacheStrategy strategy) {
         String namespace = strategy.namespace();
@@ -225,7 +247,22 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
-     * 根据正在访问的key,计算并搜集本次需要对账的key集合
+     * 算出这一次对账要核对哪些 key。
+     *
+     * <h2>本地 key 少就全量核对</h2>
+     * <p>总数没超过 {@code reconcileBatchSize} 时直接全给——分桶的收益抵不上分桶本身的成本。</p>
+     *
+     * <h2>多了就按哈希分桶，一次只核对一个桶</h2>
+     * <p>把 key 空间按 {@code hashCode % reconcileBatchSize} 切成固定数量的桶，
+     * 用"当前正在访问的这个 key"决定这次核哪一桶。这样每次对账的请求量恒定，
+     * 不随本地 key 总数增长；而每个桶都会在若干次对账周期内被轮到。</p>
+     *
+     * <p>当前 key 本身<b>必定</b>包含在结果里——它是这次访问真正关心的那一个，
+     * 不能因为分桶被漏掉。</p>
+     *
+     * @param key      当前正在访问的逻辑 key
+     * @param strategy 策略
+     * @return 本次要核对的 key 集合
      */
     private Set<String> strategyPartitionSet(String key, CacheStrategy strategy) {
         // 批量对账个数
@@ -262,7 +299,14 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
-     * 对账:对账同时，需要更新key的版本号
+     * 执行一次对账：批量取回中央版本，与本地的逐一比对。
+     *
+     * <p>失败时把下一次对账推迟到退避时刻，然后把异常继续抛出去——
+     * 上层需要知道"这次没核对成"，而退避保证中央故障期间不会每个读都重试。
+     * 少了这一步，一次中央抖动会被放大成全站流量风暴。</p>
+     *
+     * @param key      触发本次对账的逻辑 key
+     * @param strategy 策略
      */
     protected void reconcile(String key, CacheStrategy strategy) {
         // 根据key计算需要对账那些key
@@ -281,7 +325,12 @@ public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocal
     }
 
     /**
-     * 失败后把下一次对账推后到 {@code versionRetryBackoff} 之后。
+     * 把下一次对账推后到 {@code versionRetryBackoff} 之后。
+     *
+     * <p>只在失败路径上调用。它取代的是"正常节拍"，所以中央恢复后
+     * 不会立刻又撞上一次失败，而是等完退避再说。</p>
+     *
+     * @param strategy 策略
      */
     private void postponeReconcile(CacheStrategy strategy) {
         reconcileTimeMap.put(strategy.namespace(),

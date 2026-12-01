@@ -91,7 +91,7 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
         if (Objects.isNull(this.negativeBytes)) {
             throw new IllegalStateException(
                     "valueSerializer 无法序列化 NegativeSentinel4j，负副本将无法表示；"
-                            + "请改用 Jackson2JsonRedisSerializer 或 GenericJackson2JsonRedisSerializer");
+                            + "请改用 Jackson2JsonRedisSerializer 或 GenericJackson2sonRedisSerializer");
         }
     }
 
@@ -265,6 +265,16 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
 
     /**
      * 把脚本返回的扁平数组 {@code [field, count, ...]} 转成 Map。
+     */
+    /**
+     * 把 Lua 脚本返回的嵌套结果摊平成 {@code key -> 数值}。
+     *
+     * <p>批量读版本时脚本返回的是"每个分片一组"的嵌套结构，而调用方只想按 key 查版本，
+     * 所以在这里一次性摊平。空值与非法条目直接跳过，不抛异常——
+     * 少一个 key 的版本只会让它多回源一次，不值得让整次对账失败。</p>
+     *
+     * @param raw 脚本原始返回值
+     * @return 摊平后的 key 到数值映射
      */
     private static Map<String, Long> flatten(Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {

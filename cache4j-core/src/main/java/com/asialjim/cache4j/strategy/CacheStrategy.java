@@ -83,6 +83,25 @@ public record CacheStrategy(
      */
     public static final long MILLIS_PER_SECOND = 1_000L;
 
+    /**
+     * 把所有 {@code Supplier} 求值一次，冻结成一份固定值的策略。
+     *
+     * <h2>为什么需要快照</h2>
+     * <p>本类的字段都是 {@code Supplier}，好处是永远读到当前值——配置改了立刻生效。
+     * 但一次缓存操作往往要跨好几跳（本地读、中央读、回填、写版本），
+     * 如果中途策略被改，前后几跳用的就是<b>两套 TTL 与阈值</b>，
+     * 事后看日志完全无法解释为什么这个副本活得不长不短。</p>
+     *
+     * <p>快照把"这次操作认哪份配置"固定下来：操作开始时取一份，全程只用它。
+     * 所以调用方看到的是 {@code CacheStrategy} 与一个 {@code *Snapshot} 参数成对出现。</p>
+     *
+     * <h2>实现方式</h2>
+     * <p>先逐字段求值装进 {@link CacheStrategyProperty}，再 {@link CacheStrategyProperty#cacheStrategy()}
+     * 转回来——此时那些 {@code Supplier} 已经退化成"返回同一个常量"的闭包。
+     * 借道属性对象是为了复用同一套字段定义，不必维护第二份拷贝逻辑。</p>
+     *
+     * @return 冻结后的策略副本
+     */
     public CacheStrategy snapshot() {
         CacheStrategyProperty snapshot = new CacheStrategyProperty();
         snapshot.setNamespace(namespace);
@@ -169,7 +188,19 @@ public record CacheStrategy(
     }
 
     /**
-     * 允许空值缓存？
+     * 这份策略是否允许缓存空值（即写负副本）。
+     *
+     * <p>允许时，查不到数据也会在中央留一个"确认不存在"的标记，用来挡穿透；
+     * 不允许时查不到就是查不到，每次请求都会回源。</p>
+     *
+     * <p>开关取不到时返回 {@code false}（<b>不</b>缓存空值）。这个默认方向是有意的：
+     * 误缓存空值的后果是"数据已经存在了但用户一直看到不存在"，比多几次回源严重得多。</p>
+     *
+     * <p>注意字段名是 {@code nullAble}（历史拼写），方法名是 {@code nullable}，
+     * 两者不一致但都指向同一个概念。</p>
+     *
+     * @param cacheStrategy 策略
+     * @return {@code true} 表示允许缓存空值
      */
     public static boolean nullable(CacheStrategy cacheStrategy) {
         return Optional.ofNullable(cacheStrategy.nullAble()).map(Supplier::get).orElse(false);

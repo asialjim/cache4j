@@ -28,7 +28,16 @@ package com.asialjim.cache4j.local;
 public record LocalEntry<V>(long version, long expireAt, V value) {
 
     /**
-     * @return 是否是负副本
+     * 是否是负副本，即"确认不存在"的标记。
+     *
+     * <p>用 {@code value == null} 判定，而不是单独的布尔字段：两者表达的是同一件事，
+     * 多一个字段就多一处可能与 {@code value} 不一致的地方。</p>
+     *
+     * <p>负副本的作用是挡穿透——数据确实不存在时也留一条短命记录，
+     * 免得每次请求都穿透到数据源。它的 TTL 显著短于正副本，
+     * 因为"不存在"这个结论很容易过时（刚注册的用户、刚上架的商品）。</p>
+     *
+     * @return {@code true} 表示这是负副本
      */
     public boolean negative() {
         return value == null;

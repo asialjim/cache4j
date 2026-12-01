@@ -30,7 +30,21 @@ import java.util.function.Supplier;
 public record Cache4jKey(String namespace, String key, Supplier<Long> versionSupplier) {
 
     /**
-     * 本地缓存键
+     * 本地缓存键，形如 {@code C4J-L1:{namespace}:{key}:{version}}。
+     *
+     * <h2>版本为什么放进 key</h2>
+     * <p>这是本地副本的失效机制本身：版本一变，拼出来的 key 就变，旧副本<b>自然</b>不再命中，
+     * 不需要遍历清理。所以本地缓存里可能同时存在同一个逻辑 key 的多个版本副本，
+     * 它们会各自按 TTL 过期或被容量淘汰掉。</p>
+     *
+     * <p>{@code L1} 指第一层（本地）；中央层见 {@link #centralKey()}。</p>
+     *
+     * <h2>取不到版本时用 NONE-VERSION</h2>
+     * <p>不用 {@code null} 或空串，是为了让这个 key 看起来仍然是一个正常的、
+     * 带版本的 key——它只是"版本未知"。这样日志里一眼能看出是版本没取到，
+     * 而不是 key 拼错了。</p>
+     *
+     * @return 本地缓存键
      */
     public String localKey() {
         String version = null;
@@ -47,7 +61,23 @@ public record Cache4jKey(String namespace, String key, Supplier<Long> versionSup
     }
 
     /**
-     * 中央缓存键
+     * 中央缓存键，形如 {@code C4J-L2:{namespace}:#{hashTag}:{key}}。
+     *
+     * <h2>为什么不带版本</h2>
+     * <p>与本地相反：中央是所有节点共享的那一份，同一个逻辑 key 只能有一个值。
+     * 版本单独存在每 namespace 的 {@code __rev} HASH 里，与数据分开——
+     * 这样对账时只读版本、不读数据值，代价小得多。</p>
+     *
+     * <h2>{@code #{}} 是 Redis Cluster 的 hash tag</h2>
+     * <p>Cluster 按 key 的 CRC16 取模分 16384 个槽。把 namespace 的哈希包进
+     * <code>#{}</code> 后，<b>同一 namespace 下的所有 key 都落到同一个槽</b>——
+     * 这是必须的：写入要在一个 Lua 里同时改数据与版本，而 Cluster 只允许
+     * 单次脚本操作同一个槽内的 key。</p>
+     *
+     * <p>代价是热点会集中在一个节点上，换来的是"版本与数据永远一致"。
+     * 对缓存的元数据来说这个交换是划算的。</p>
+     *
+     * @return 中央缓存键
      */
     public String centralKey() {
         String hash = hashTag(namespace);
@@ -90,6 +120,15 @@ public record Cache4jKey(String namespace, String key, Supplier<Long> versionSup
             0x6e17, 0x7e36, 0x4e55, 0x5e74, 0x2e93, 0x3eb2, 0x0ed1, 0x1ef0
     };
 
+    /**
+     * 标准 CRC16/XMODEM 查表实现，用于算 Cluster 槽位。
+     *
+     * <p>逐字节：取当前 CRC 高 8 位与输入字节异或得表下标，再左移 8 位异或表项，
+     * 最后截断到 16 位。</p>
+     *
+     * @param data 待计算字节
+     * @return 16 位 CRC
+     */
     private static int crc16(byte[] data) {
         int crc = 0;
         for (byte b : data) {
@@ -100,6 +139,18 @@ public record Cache4jKey(String namespace, String key, Supplier<Long> versionSup
         return crc;
     }
 
+    /**
+     * 把 namespace 映射成 5 位大写十六进制的 hash tag。
+     *
+     * <p>取 {@code crc16(namespace) % 16384}，正好落在 Redis Cluster 的槽位编号范围内；
+     * 补零成 5 位是因为 16383 的十六进制是 {@code 3FFF}，五位保证长度固定、易读。</p>
+     *
+     * <p>用 namespace 而不是完整 key 做 tag：目的是让<b>同一 namespace 的全部 key</b>
+     * 共用一个槽，而不是让每个 key 各自分散。</p>
+     *
+     * @param key 命名空间
+     * @return 5 位十六进制 hash tag
+     */
     private static String hashTag(String key) {
         byte[] bytes = key.getBytes(StandardCharsets.UTF_8);
         int i = crc16(bytes) % 16384;

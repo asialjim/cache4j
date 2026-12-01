@@ -215,6 +215,11 @@ public final class BoundedSet4j<E> {
     /**
      * @return 当前元素数（≤ 容量）
      */
+    /**
+     * 当前元素个数。
+     *
+     * @return 元素个数
+     */
     public int size() {
         synchronized (lock) {
             return set.size();
@@ -224,11 +229,23 @@ public final class BoundedSet4j<E> {
     /**
      * @return 是否为空
      */
+    /**
+     * 是否为空。
+     *
+     * @return {@code true} 表示没有任何元素
+     */
     public boolean isEmpty() {
         return size() == 0;
     }
 
     /**
+     * @return 容量上限
+     */
+    /**
+     * 容量上限。
+     *
+     * <p>达到上限后按淘汰策略挤掉最旧元素。</p>
+     *
      * @return 容量上限
      */
     public int capacity() {
@@ -238,12 +255,25 @@ public final class BoundedSet4j<E> {
     /**
      * @return 累计淘汰条数（观测用）
      */
+    /**
+     * 累计被淘汰的元素数（自构造以来）。
+     *
+     * <p>在热 key 集合上，这个数字持续增长意味着热 key 数量超过了
+     * {@code maxHotKeys}，判定出来的热点正在被丢弃。</p>
+     *
+     * @return 累计淘汰数
+     */
     public long evictedCount() {
         return evictedCount.sum();
     }
 
     /**
      * 清空（不计入淘汰数）。
+     */
+    /**
+     * 清空全部元素。
+     *
+     * <p>不清淘汰计数——那是历史统计。</p>
      */
     public void clear() {
         synchronized (lock) {

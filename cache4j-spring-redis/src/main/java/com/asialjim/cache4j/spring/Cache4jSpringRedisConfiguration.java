@@ -70,6 +70,15 @@ public class Cache4jSpringRedisConfiguration {
      * 中央缓存的工厂：每个 namespace 一个实例，绑定各自的策略。
      */
     @Bean
+    /**
+     * 中央缓存的工厂：按 namespace 的策略现建一个 Redis 实现。
+     *
+     * <p>工厂而不是单例，是因为每个 namespace 的策略不同（TTL、抖动比例都不一样），
+     * 中央缓存实例必须绑定自己那份策略。</p>
+     *
+     * @param redisClient4j Redis 客户端
+     * @return 中央缓存工厂
+     */
     public CentralCache4j.Provider centralCacheProvider(RedisClient4j<Object> redisClient4j) {
         // Provider#provide 是泛型方法，lambda 无法推断；用匿名类显式声明
         return new CentralCache4j.Provider() {
@@ -85,6 +94,15 @@ public class Cache4jSpringRedisConfiguration {
      * 版本探测器：对账时一次 {@code HMGET} 取回一批 key 的版本。
      */
     @Bean
+    /**
+     * 版本探测器：对账时批量读中央版本。
+     *
+     * <p>它读的是每 namespace 的 {@code __rev} HASH，拿不到会返回 0，
+     * 上层据此判定"版本不一致"并回源——宁可多回源，也不把旧副本当成新的。</p>
+     *
+     * @param redisClient4j Redis 客户端
+     * @return 版本探测器
+     */
     public Cache4jKeyVersionDetector cache4jKeyVersionDetector(RedisClient4j<Object> redisClient4j) {
         return new SpringRedisKeyVersionDetector4j(redisClient4j);
     }
@@ -93,6 +111,15 @@ public class Cache4jSpringRedisConfiguration {
      * 热度探测器：上报与读回都在服务端完成。
      */
     @Bean
+    /**
+     * 热度探测器：DYNAMIC 策略下用来校准本地草图。
+     *
+     * <p>本地草图只看得到本节点的流量，多节点部署时必须通过它汇总成全局热度，
+     * 否则每个节点都以为自己看到的那点访问量就是全部，热点永远升不起来。</p>
+     *
+     * @param redisClient4j Redis 客户端
+     * @return 热度探测器
+     */
     public Cache4jHotKeyDetector cache4jHotKeyDetector(RedisClient4j<Object> redisClient4j) {
         return new SpringRedisHotKeyDetector4j(redisClient4j);
     }
