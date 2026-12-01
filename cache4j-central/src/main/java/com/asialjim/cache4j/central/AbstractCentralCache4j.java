@@ -17,9 +17,9 @@
 package com.asialjim.cache4j.central;
 
 import com.asialjim.cache4j.Cache4jKey;
+import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.coordination.LocalSingleFlight;
 import com.asialjim.cache4j.coordination.SingleFlight;
-import com.asialjim.cache4j.Lookup;
 import com.asialjim.cache4j.level.CentralCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import org.slf4j.Logger;
@@ -402,7 +402,7 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         try {
             return action.get();
         } catch (RuntimeException e) {
-            if (failClose(strategy)) {
+            if (!failOpen(strategy)) {
                 throw e;
             }
             // 降级：存储不可用时当作 miss，让上层去回源。
@@ -416,7 +416,7 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         try {
             action.run();
         } catch (RuntimeException e) {
-            if (failClose(strategy)) {
+            if (!failOpen(strategy)) {
                 throw e;
             }
             // 写失败只丢一次缓存推进，业务数据本身不受影响，降级为告警即可
@@ -424,7 +424,21 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         }
     }
 
-    private static boolean failClose(CacheStrategy strategy) {
+    /**
+     * 中央不可用时是否<b>降级放行</b>。
+     *
+     * <p>未配置时默认 {@code true}：缓存挂了不该让业务跟着挂，这是整套降级的出发点。</p>
+     *
+     * <p>本方法此前叫 {@code failClose} 却直接返回 {@code failOpen} 的值，
+     * 而调用处又是"为真就抛异常"——两处叠加的结果是语义反了：
+     * 默认配置（{@code failOpen=true}）下中央一出错就抛异常，业务跟着挂。
+     * 改名成 {@link #failOpen(CacheStrategy)}  并让调用处取反，方法名、返回值、调用语义三者才对得上。</p>
+     *
+     * @param strategy 策略
+     * @return {@code true} 表示应当降级（吞成 miss / 忽略写），而不是抛出
+     */
+    @SuppressWarnings("JavadocDeclaration")
+    private static boolean failOpen(CacheStrategy strategy) {
         return Optional.ofNullable(strategy.failOpen()).map(Supplier::get).orElse(true);
     }
 }

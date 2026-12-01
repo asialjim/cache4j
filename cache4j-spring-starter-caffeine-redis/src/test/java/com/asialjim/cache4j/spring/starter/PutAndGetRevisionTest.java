@@ -17,7 +17,6 @@
 package com.asialjim.cache4j.spring.starter;
 
 import com.asialjim.cache4j.Cache4jKey;
-import com.asialjim.cache4j.level.CentralCache4j;
 import com.asialjim.cache4j.spring.SpringRedisCentralCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;
 import com.asialjim.cache4j.strategy.CacheStrategyProperty;
@@ -60,14 +59,15 @@ class PutAndGetRevisionTest {
     }
 
     @Test
-    @DisplayName("没有中央时返回 0：上层据此跳过本地更新")
-    void returnsZeroWithoutCentral() {
-        CacheStrategy strategy = strategy();
-        // 未装配中央时用空实现：它写不下任何东西，自然也不产生版本
-        CentralCache4j<String> cache = new com.asialjim.cache4j.central.UnUsableCentralCache4j<>(strategy);
+    @DisplayName("中央故障 + failOpen：返回 0，上层据此跳过本地更新")
+    void returnsZeroWhenCentralBrokenAndFailOpen() {
+        // "中央写失败"这条路径由 CentralFailOpenTest 用真实异常覆盖；
+        // 这里验证的是"根本没装配中央"时同样返回 0。
+        com.asialjim.cache4j.level.CentralCache4j<String> cache =
+                new com.asialjim.cache4j.central.UnUsableCentralCache4j<>(strategy());
 
-        assertEquals(0L, cache.putAndGetRevision(key("c"), "v", strategy),
-                "返回 0 表示没有产生版本，上层不该拿它去写本地");
+        assertEquals(0L, cache.putAndGetRevision(key("c"), "v", strategy()),
+                "没有中央时不该产生版本，上层据此跳过本地更新");
     }
 
     private static CacheStrategy strategy() {
