@@ -22,7 +22,6 @@ import com.asialjim.cache4j.strategy.CacheStrategy;
 import lombok.RequiredArgsConstructor;
 
 import java.util.*;
-import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +29,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-@RequiredArgsConstructor
 /**
  * 带版本对账的本地缓存骨架。
  *
@@ -50,6 +48,7 @@ import java.util.function.Supplier;
  * <p>版本表随 key 数量增长，所以按策略的容量上限做了收缩。条目被挤掉时版本回落 0，
  * 下次读会被判成「版本变了」而回源一次——这是保守方向的偏差，不会导致读到旧值。</p>
  */
+@RequiredArgsConstructor
 public abstract class AbstractVersionedLocalCache4j<V> implements VersionedLocalCache4j<V> {
     // size 最大与进程的缓存块数量一致
     private final Map<String, Integer> strategyVersionMap = new ConcurrentHashMap<>();

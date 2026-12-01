@@ -105,9 +105,6 @@ public class CaffeineDynamicLocalCache4j<V> extends AbstractDynamicLocalCache4j<
     }
 
     /**
-     * @return 当前条目数（观测用）
-     */
-    /**
      * 本地当前条目数的估算值（观测用）。
      *
      * <p>取 Caffeine 的估算而非精确值：精确计数要在每次读写上加同步，

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.asialjim.cache4j.mapping;
+package com.asialjim.cache4j.mapstruct;
 
 import com.asialjim.cache4j.po.CacheStrategyEntity;
 import com.asialjim.cache4j.strategy.CacheStrategyProperty;

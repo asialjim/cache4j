@@ -106,22 +106,12 @@ public abstract class AbstractCentralKeyVersionDetector4j implements Cache4jKeyV
     // ------------------------------------------------------------------ 工具
 
     private static List<List<String>> partition(Set<String> keys, int batchSize) {
-        List<List<String>> batches = new ArrayList<>();
-        List<String> current = new ArrayList<>(Math.min(keys.size(), batchSize));
-        for (String key : keys) {
-            if (current.size() >= batchSize) {
-                batches.add(current);
-                current = new ArrayList<>(batchSize);
-            }
-            current.add(key);
-        }
-        if (!current.isEmpty()) {
-            batches.add(current);
-        }
-        return batches;
+        return CentralKeyLayout4j. doPartition(keys, batchSize);
     }
 
-    private static int intOf(Supplier<Integer> supplier, int fallback) {
+
+
+    private static int intOf(Supplier<Integer> supplier, @SuppressWarnings("SameParameterValue") int fallback) {
         return Optional.ofNullable(supplier).map(Supplier::get).orElse(fallback);
     }
 }

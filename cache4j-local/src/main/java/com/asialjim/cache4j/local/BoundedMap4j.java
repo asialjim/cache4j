@@ -126,9 +126,9 @@ public final class BoundedMap4j<K, V> {
      * 注册淘汰回调；重复注册以最后一次为准。
      *
      * @param listener 回调；{@code null} 表示取消
-     * @return this
      */
-    public BoundedMap4j<K, V> onEvicted(EvictionListener<K, V> listener) {
+    @SuppressWarnings("UnusedReturnValue")
+    public BoundedMap4j<K,V> onEvicted(EvictionListener<K, V> listener) {
         this.evictionListener = listener;
         return this;
     }
@@ -257,9 +257,6 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
-     * @return 当前条目数（≤ 容量）
-     */
-    /**
      * 当前条目数。
      *
      * <p>是估算还是精确取决于实现：本类用无锁结构，并发下可能比真实值略滞后一瞬。</p>
@@ -273,9 +270,6 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
-     * @return 是否为空
-     */
-    /**
      * 是否为空。
      *
      * @return {@code true} 表示当前没有任何条目
@@ -284,9 +278,6 @@ public final class BoundedMap4j<K, V> {
         return size() == 0;
     }
 
-    /**
-     * @return 容量上限
-     */
     /**
      * 容量上限。
      *
@@ -300,9 +291,6 @@ public final class BoundedMap4j<K, V> {
     }
 
     /**
-     * @return 累计淘汰条数（观测用）
-     */
-    /**
      * 累计被淘汰的条目数（自构造以来）。
      *
      * <p>这是判断"容量配得够不够"的第一手依据：持续增长说明一直在挤掉旧条目，
@@ -314,9 +302,6 @@ public final class BoundedMap4j<K, V> {
         return evictedCount.sum();
     }
 
-    /**
-     * 清空全部条目（不计入淘汰数）。
-     */
     /**
      * 清空全部条目。
      *

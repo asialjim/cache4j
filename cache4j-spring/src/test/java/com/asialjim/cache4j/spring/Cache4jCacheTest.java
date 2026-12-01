@@ -31,11 +31,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Spring {@code Cache} 与 {@code cache4j} 的语义映射。
@@ -146,8 +142,7 @@ class Cache4jCacheTest {
         Cache cache = new Cache4jCache(delegate);
 
         assertNull(cache.get("ghost"), "Spring 只有两态，Negative 也只能表现为 null");
-        assertEquals(true, delegate.lookup("ghost", strategy()).isNegative(),
-                "底层语义不能被抹平，否则无从排查防穿透是否生效");
+        assertTrue(delegate.lookup("ghost", strategy()).isNegative(), "底层语义不能被抹平，否则无从排查防穿透是否生效");
     }
 
     @Test
@@ -186,7 +181,7 @@ class Cache4jCacheTest {
 
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> cache.get("k", Integer.class));
-        assertEquals(true, e.getMessage().contains("不匹配"), "异常信息应指出类型不匹配");
+        assertTrue(e.getMessage().contains("不匹配"), "异常信息应指出类型不匹配");
     }
 
     @Test

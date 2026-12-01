@@ -171,7 +171,7 @@ public abstract class AbstractCentralHotKeyDetector4j implements Cache4jHotKeyDe
                 }
             }
         } catch (RuntimeException e) {
-            log.warn("[central-hotkey]-read-failed size={} reason={}", keys.size(), e.toString());
+            log.warn("[中央缓存热key探测器]-读key状态-失败 size={} reason={}", keys.size(), e.toString());
             return Map.of();
         }
 
@@ -294,19 +294,7 @@ public abstract class AbstractCentralHotKeyDetector4j implements Cache4jHotKeyDe
     }
 
     private static List<List<String>> chunk(Set<String> keys, int batchMax) {
-        List<List<String>> chunks = new ArrayList<>();
-        List<String> current = new ArrayList<>(Math.min(keys.size(), batchMax));
-        for (String key : keys) {
-            if (current.size() >= batchMax) {
-                chunks.add(current);
-                current = new ArrayList<>(batchMax);
-            }
-            current.add(key);
-        }
-        if (!current.isEmpty()) {
-            chunks.add(current);
-        }
-        return chunks;
+        return CentralKeyLayout4j.doPartition(keys, batchMax);
     }
 
     private static long longOf(Supplier<Long> supplier, long fallback) {

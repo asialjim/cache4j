@@ -20,10 +20,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 
-@AllArgsConstructor
 /**
  * 一条「key + 版本读取器」的组合。
  *
@@ -37,6 +35,7 @@ import java.util.function.Supplier;
  * <p>{@link #get()} 恒不返回 {@code null}：取不到时回落 {@code 0L}。
  * 版本比较只看"相不相等"，一个稳定的 {@code 0L} 至少不会把每次读都判成"版本变了"。</p>
  */
+@AllArgsConstructor
 public abstract class Cache4jKeyVersion implements Supplier<Long> {
     @Getter
     private final String key;

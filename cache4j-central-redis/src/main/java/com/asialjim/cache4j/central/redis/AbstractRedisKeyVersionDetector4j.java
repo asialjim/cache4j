@@ -49,9 +49,6 @@ public abstract class AbstractRedisKeyVersionDetector4j extends AbstractCentralK
     private static final RedisKeyLayout4j LAYOUT = RedisKeyLayout4j.INSTANCE;
 
     /**
-     * @return Redis 客户端
-     */
-    /**
      * 提供 Redis 客户端。
      *
      * <p>骨架不关心客户端从哪来（Spring 注入、手工构造都可能），

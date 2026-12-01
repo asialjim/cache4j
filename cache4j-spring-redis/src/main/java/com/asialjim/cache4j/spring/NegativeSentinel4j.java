@@ -17,7 +17,6 @@
 package com.asialjim.cache4j.spring;
 
 import lombok.Data;
-import lombok.Getter;
 
 import java.util.Objects;
 

@@ -16,7 +16,6 @@
 
 package com.asialjim.cache4j.level;
 
-import com.asialjim.cache4j.Cache4j;
 import com.asialjim.cache4j.Cache4jKey;
 import com.asialjim.cache4j.StrategyCache4j;
 import com.asialjim.cache4j.strategy.CacheStrategy;

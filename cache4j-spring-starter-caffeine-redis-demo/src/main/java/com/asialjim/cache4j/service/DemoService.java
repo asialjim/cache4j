@@ -188,9 +188,6 @@ public class DemoService {
     }
 
     /**
-     * @return 累计数据库查询次数
-     */
-    /**
      * 累计回源次数，用来证明缓存真的挡住了调用。
      *
      * @return 自上次重置以来的回源次数
@@ -200,18 +197,12 @@ public class DemoService {
     }
 
     /**
-     * 重置计数器，便于分段观察。
-     */
-    /**
      * 清零回源计数，便于分段观察不同策略的行为。
      */
     public void resetQueryCount() {
         QUERY_COUNT.set(0);
     }
 
-    /**
-     * @return 静态表全部数据（不走缓存，用于对拍）
-     */
     /**
      * 直接查全表，<b>不走缓存</b>。
      *

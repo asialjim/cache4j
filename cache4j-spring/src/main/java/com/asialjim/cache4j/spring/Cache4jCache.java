@@ -65,9 +65,6 @@ public final class Cache4jCache implements Cache {
     private final StrategyCache4j<Object, Object> delegate;
 
     /**
-     * @param delegate 二级缓存门面（已绑定某个 {@code CacheStrategy}）
-     */
-    /**
      * 把一个已绑定策略的 cache4j 门面包装成 Spring 的 {@link Cache}。
      *
      * <p>只是包装，不复制状态：底层共享同一个缓存实例，所以这里多包几层
@@ -154,9 +151,6 @@ public final class Cache4jCache implements Cache {
         delegate.clear();
     }
 
-    /**
-     * @return 底层门面，便于业务取统计或做高级操作
-     */
     /**
      * 取回被包装的 cache4j 门面。
      *

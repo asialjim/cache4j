@@ -51,7 +51,7 @@ class ReconcileTest {
             versions.put(key, version);
         }
 
-        void remove(String key) {
+        void remove(@SuppressWarnings("SameParameterValue") String key) {
             versions.remove(key);
         }
 

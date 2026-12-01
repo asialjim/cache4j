@@ -264,9 +264,6 @@ public class RedisTemplateRedisClient4j<V> implements RedisClient4j<V> {
     }
 
     /**
-     * 把脚本返回的扁平数组 {@code [field, count, ...]} 转成 Map。
-     */
-    /**
      * 把 Lua 脚本返回的嵌套结果摊平成 {@code key -> 数值}。
      *
      * <p>批量读版本时脚本返回的是"每个分片一组"的嵌套结构，而调用方只想按 key 查版本，

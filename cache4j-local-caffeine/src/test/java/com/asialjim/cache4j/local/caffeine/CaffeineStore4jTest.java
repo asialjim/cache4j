@@ -24,10 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -37,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CaffeineStore4jTest {
 
-    private static CacheStrategy strategy(long localTtl, long centralNullTtl) {
+    private static CacheStrategy strategy(long localTtl, @SuppressWarnings("SameParameterValue") long centralNullTtl) {
         CacheStrategyProperty p = new CacheStrategyProperty();
         p.setNamespace("t");
         p.setLocalStrategy("STATIC");

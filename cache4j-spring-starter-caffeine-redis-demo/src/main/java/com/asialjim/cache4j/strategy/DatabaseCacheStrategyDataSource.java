@@ -16,10 +16,10 @@
 
 package com.asialjim.cache4j.strategy;
 
-import com.asialjim.cache4j.mapping.CacheStrategyConverter;
+import com.asialjim.cache4j.mapstruct.CacheStrategyConverter;
 import com.asialjim.cache4j.mapper.CacheStrategyMapper;
 import com.asialjim.cache4j.po.CacheStrategyEntity;
-import com.mybatisflex.core.query.QueryWrapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.LocalDateTime;
@@ -54,15 +54,11 @@ import java.util.Objects;
  * 加了只会让"改库要重启"变成"改库要重启，而且还得等本地缓存过期"，更难说清楚。</p>
  */
 @Slf4j
+@RequiredArgsConstructor
 public class DatabaseCacheStrategyDataSource implements CacheStrategyDataSource {
-
     private final CacheStrategyMapper mapper;
     private final CacheStrategyConverter converter;
 
-    public DatabaseCacheStrategyDataSource(CacheStrategyMapper mapper, CacheStrategyConverter converter) {
-        this.mapper = mapper;
-        this.converter = converter;
-    }
 
     /**
      * 查一个 namespace 的策略属性。
@@ -110,9 +106,6 @@ public class DatabaseCacheStrategyDataSource implements CacheStrategyDataSource 
 
     // ------------------------------------------------------------------ 内部
 
-    /**
-     * 按命名空间取一行。
-     */
     /**
      * 按命名空间取一行策略配置。
      *

@@ -34,10 +34,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 真实 Redis 上的集成测试：验证五段 Lua 与 SCAN 循环的实际行为。
@@ -50,7 +47,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RealRedisIntegrationTest {
 
     private LettuceConnectionFactory factory;
-    private RedisTemplate<String, Object> template;
     private RedisTemplateRedisClient4j<Object> client;
 
     private static final String NAMESPACE = "it:demo";
@@ -75,7 +71,7 @@ class RealRedisIntegrationTest {
     @BeforeEach
     void setUp() {
         factory = RedisTestSupport.connectionFactory();
-        template = RedisTestSupport.template(factory);
+        RedisTemplate<String, Object> template = RedisTestSupport.template(factory);
         client = new RedisTemplateRedisClient4j<>(template);
         RedisTestSupport.cleanup(factory, "C4J-L2:" + NAMESPACE);
     }
@@ -165,7 +161,7 @@ class RealRedisIntegrationTest {
         assertTrue(versions.containsKey("d2"));
         assertFalse(versions.containsKey("missing"),
                 "中央不存在的 key 不能补 0，否则上层会认为它未被删除");
-        assertNotEquals(versions.get("d1"), null);
+        assertNotEquals(null, versions.get("d1"));
     }
 
     @Test
@@ -205,7 +201,7 @@ class RealRedisIntegrationTest {
                 Set.of("k1"));
 
         assertEquals(100L, read.get("k1"), "只读也应看到同一个值");
-        assertTrue(detector != null);
+        assertNotNull(detector);
     }
 
     @Test

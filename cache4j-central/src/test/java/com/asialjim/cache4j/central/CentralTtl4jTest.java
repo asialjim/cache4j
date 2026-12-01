@@ -21,9 +21,7 @@ import com.asialjim.cache4j.strategy.CacheStrategyProperty;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 中央副本的存活时长。正副本与负副本用不同 TTL、
@@ -96,7 +94,9 @@ class CentralTtl4jTest {
     @Test
     @DisplayName("negative 判定与 value == null 一致")
     void negativeFlagFollowsNull() {
+        //noinspection ConstantValue
         assertTrue(CentralTtl4j.negative(null));
-        assertEquals(false, CentralTtl4j.negative("v"));
+        //noinspection ConstantValue
+        assertFalse(CentralTtl4j.negative("v"));
     }
 }

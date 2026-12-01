@@ -24,10 +24,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-@ComponentScan
-@Target(ElementType.TYPE)
-@Import(Cache4jSpring.class)
-@Retention(RetentionPolicy.RUNTIME)
 /**
  * 开启 cache4j 的注解式入口。
  *
@@ -44,5 +40,9 @@ import java.lang.annotation.Target;
  * <p>注意 {@code @Cache4jNamespacePackage} 要标在<b>用户自己的配置类</b>上——
  * 框架会在容器就绪后按注解反查，不依赖注解与 {@code @Import} 写在同一个类里。</p>
  */
+@ComponentScan
+@Target(ElementType.TYPE)
+@Import(Cache4jSpring.class)
+@Retention(RetentionPolicy.RUNTIME)
 public @interface EnableCache4j {
 }

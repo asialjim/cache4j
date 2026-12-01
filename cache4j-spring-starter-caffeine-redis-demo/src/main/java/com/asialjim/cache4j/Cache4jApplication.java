@@ -19,7 +19,6 @@ package com.asialjim.cache4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-@SpringBootApplication
 /**
  * 演示应用的启动类。
  *
@@ -27,6 +26,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * 接口在 {@code /demo} 下，每个响应都带本次耗时与累计回源次数，
  * 便于对照三种本地策略的实际差别。</p>
  */
+@SpringBootApplication
 public class Cache4jApplication {
     public static void main(String[] args) {
         SpringApplication.run(Cache4jApplication.class,args);

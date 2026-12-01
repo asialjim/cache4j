@@ -16,8 +16,6 @@
 
 package com.asialjim.cache4j;
 
-import com.asialjim.cache4j.strategy.CacheStrategy;
-
 import java.util.function.Supplier;
 
 /**

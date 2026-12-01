@@ -168,9 +168,6 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
     }
 
     /**
-     * @return 当前条目数（观测用）
-     */
-    /**
      * 本地当前条目数的估算值（观测用）。
      *
      * <p>取 Caffeine 的估算而非精确值：精确计数要在每次读写上加同步，
@@ -179,6 +176,7 @@ public class CaffeineStaticLocalCache4j<V> extends AbstractStaticLocalCache4j<V>
      *
      * @return 估算条目数
      */
+    @SuppressWarnings("unused")
     public long estimatedSize() {
         return store.estimatedSize();
     }

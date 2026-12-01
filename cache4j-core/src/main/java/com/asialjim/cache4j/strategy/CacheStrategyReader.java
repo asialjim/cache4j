@@ -99,10 +99,6 @@ public class CacheStrategyReader {
         });
     }
 
-
-    /**
-     * 必要情况下，注册缓存侧录到中央缓存
-     */
     /**
      * 登记一份策略声明，已存在则不动。
      *

@@ -33,7 +33,6 @@ public class SpringRedisCentralCache4j<V> extends AbstractRedisCentralCache4j<V>
             RedisClient4j<V> client,
             CacheStrategy cacheStrategy
     ) {
-
         super(client);
         this.cacheStrategy = cacheStrategy;
     }

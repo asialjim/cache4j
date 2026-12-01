@@ -20,7 +20,6 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.Collections;
 import java.util.Iterator;
-import java.util.function.Supplier;
 
 /**
  * 测试用的 {@link ObjectProvider}：有值就返回，没有就用兜底。
@@ -60,6 +59,7 @@ final class SingleBeanProvider<T> implements ObjectProvider<T> {
     }
 
     @Override
+    @SuppressWarnings("NullableProblems")
     public T getObject() {
         if (value == null) {
             throw new IllegalStateException("测试中该 bean 不存在");
@@ -68,6 +68,7 @@ final class SingleBeanProvider<T> implements ObjectProvider<T> {
     }
 
     @Override
+    @SuppressWarnings("NullableProblems")
     public T getObject(Object... args) {
         return getObject();
     }
@@ -83,6 +84,7 @@ final class SingleBeanProvider<T> implements ObjectProvider<T> {
     }
 
     @Override
+    @SuppressWarnings("NullableProblems")
     public Iterator<T> iterator() {
         return value == null ? Collections.emptyIterator() : Collections.singleton(value).iterator();
     }

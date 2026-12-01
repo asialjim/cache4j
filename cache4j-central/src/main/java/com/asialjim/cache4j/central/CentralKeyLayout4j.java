@@ -18,6 +18,10 @@ package com.asialjim.cache4j.central;
 
 import com.asialjim.cache4j.Cache4jKey;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
 /**
  * 中央缓存的 key 布局：<strong>数据</strong>与<strong>版本</strong>。
  *
@@ -218,5 +222,22 @@ public final class CentralKeyLayout4j {
      */
     public String hotKeyField(Cache4jKey key) {
         return hotKeyField(key.key());
+    }
+
+
+   public static List<List<String>> doPartition(Set<String> keys, int batchSize) {
+        List<List<String>> batches = new ArrayList<>();
+        List<String> current = new ArrayList<>(Math.min(keys.size(), batchSize));
+        for (String key : keys) {
+            if (current.size() >= batchSize) {
+                batches.add(current);
+                current = new ArrayList<>(batchSize);
+            }
+            current.add(key);
+        }
+        if (!current.isEmpty()) {
+            batches.add(current);
+        }
+        return batches;
     }
 }

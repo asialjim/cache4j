@@ -16,6 +16,7 @@
 
 package com.asialjim.cache4j.local;
 
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 
@@ -107,9 +108,7 @@ final class FrequencySketch {
      * 整体清零（{@code clear()} 时调用）。
      */
     void reset() {
-        for (int i = 0; i < table.length; i++) {
-            table[i] = 0L;
-        }
+        Arrays.fill(table, 0L);
     }
 
     /**

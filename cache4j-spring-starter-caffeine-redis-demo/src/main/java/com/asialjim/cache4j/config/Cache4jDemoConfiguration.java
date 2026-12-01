@@ -17,7 +17,7 @@
 package com.asialjim.cache4j.config;
 
 import com.asialjim.cache4j.Cache4jSpring;
-import com.asialjim.cache4j.mapping.CacheStrategyConverter;
+import com.asialjim.cache4j.mapstruct.CacheStrategyConverter;
 import com.asialjim.cache4j.mapper.CacheStrategyMapper;
 import com.asialjim.cache4j.spring.Cache4jNamespacePackage;
 import com.asialjim.cache4j.strategy.CacheStrategyDataSource;

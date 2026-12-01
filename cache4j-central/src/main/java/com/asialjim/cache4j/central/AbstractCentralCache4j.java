@@ -286,7 +286,7 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         try {
             return action.get();
         } catch (RuntimeException e) {
-            if (!failOpen(strategy)) {
+            if (failClose(strategy)) {
                 throw e;
             }
             // 降级：存储不可用时当作 miss，让上层去回源。
@@ -300,7 +300,7 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         try {
             action.run();
         } catch (RuntimeException e) {
-            if (!failOpen(strategy)) {
+            if (failClose(strategy)) {
                 throw e;
             }
             // 写失败只丢一次缓存推进，业务数据本身不受影响，降级为告警即可
@@ -308,7 +308,7 @@ public abstract class AbstractCentralCache4j<V> implements CentralCache4j<V> {
         }
     }
 
-    private static boolean failOpen(CacheStrategy strategy) {
+    private static boolean failClose(CacheStrategy strategy) {
         return Optional.ofNullable(strategy.failOpen()).map(Supplier::get).orElse(true);
     }
 }

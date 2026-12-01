@@ -43,9 +43,6 @@ public class UnUsableCentralCache4j<V> extends AbstractCentralCache4j<V> {
     private final CacheStrategy strategy;
 
     /**
-     * @return 供装配链使用的 Provider
-     */
-    /**
      * 提供一个"什么都做不了"的中央缓存工厂。
      *
      * <p>用在<b>没有配置中央</b>的场景：本地单机跑、或者只想用本地缓存。

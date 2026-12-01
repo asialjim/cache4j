@@ -24,10 +24,6 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 import java.util.Optional;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
 /**
  * 一份缓存策略的<b>可持久化</b>形态。
  *
@@ -45,6 +41,10 @@ import java.util.Optional;
  * <p>本类所有时长字段的单位都是<b>秒</b>。这一点由 {@link CacheBlockTranslator} 保证，
  * 上下游不要再做换算——换算藏进某一层，就没人说得清"配了 60 到底活了多久"。</p>
  */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class CacheStrategyProperty implements Serializable {
     public static final CacheStrategy noneLocalCacheStrategy = noneCacheStrategy().cacheStrategy();
     public static final CacheStrategy selfCacheStrategy = selfCacheStrategy().cacheStrategy();

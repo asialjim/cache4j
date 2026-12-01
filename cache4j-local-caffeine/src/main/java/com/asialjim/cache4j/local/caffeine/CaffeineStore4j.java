@@ -247,7 +247,7 @@ final class CaffeineStore4j<V> {
         return version == null ? 0L : version;
     }
 
-    private static long longOf(Supplier<Long> supplier, long fallback) {
+    private static long longOf(Supplier<Long> supplier, @SuppressWarnings("SameParameterValue") long fallback) {
         if (supplier == null) {
             return fallback;
         }
@@ -255,6 +255,7 @@ final class CaffeineStore4j<V> {
         return value == null ? fallback : value;
     }
 
+    @SuppressWarnings("unused")
     private static int intOf(Supplier<Integer> supplier, @SuppressWarnings("SameParameterValue") int fallback) {
         if (supplier == null) {
             return fallback;

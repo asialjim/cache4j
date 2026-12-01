@@ -174,9 +174,6 @@ public class WebController {
     }
 
     /**
-     * 包一层观测：耗时 + 累计查询次数。
-     */
-    /**
      * 包一层观测：本次耗时 + 累计回源次数。
      *
      * <p>耗时用 {@code System.nanoTime()} 而不是 {@code currentTimeMillis}——

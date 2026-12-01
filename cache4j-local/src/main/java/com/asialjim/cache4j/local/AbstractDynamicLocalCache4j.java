@@ -94,9 +94,6 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
     // ------------------------------------------------------------------ 热 key 状态（全部有界）
 
     /**
-     * 热 key 集合：容量 = {@code maxHotKeys}，LRU（访问刷新，被挤出的是最久没访问的热 key）。
-     */
-    /**
      * 本类的日志器。
      *
      * <p>只在<b>状态切换</b>处打（升热 / 降热），不在每次读上打：
@@ -194,9 +191,6 @@ public abstract class AbstractDynamicLocalCache4j<V> extends AbstractVersionedLo
      */
     protected abstract void storeNegative(Cache4jKey key);
 
-    /**
-     * 清空存储（{@link #clear} 时调用）。
-     */
     /**
      * 清空底层存储。
      *

@@ -103,10 +103,12 @@ public final class CentralTtl4j {
 
     // ------------------------------------------------------------------ Supplier 取值（可空兜底）
 
+    @SuppressWarnings("SameParameterValue")
     private static long longOf(Supplier<Long> supplier, long fallback) {
         return Optional.ofNullable(supplier).map(Supplier::get).orElse(fallback);
     }
 
+    @SuppressWarnings("SameParameterValue")
     private static double doubleOf(Supplier<Double> supplier, double fallback) {
         return Optional.ofNullable(supplier).map(Supplier::get).orElse(fallback);
     }
