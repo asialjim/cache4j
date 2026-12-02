@@ -17,8 +17,8 @@
 package com.asialjim.cache4j.config;
 
 import com.asialjim.cache4j.EnableCache4j;
-import com.asialjim.cache4j.mapper.CacheStrategyMapper;
 import com.asialjim.cache4j.mapstruct.CacheStrategyConverter;
+import com.asialjim.cache4j.service.mapper.CacheStrategyMapperService;
 import com.asialjim.cache4j.spring.Cache4jNamespacePackage;
 import com.asialjim.cache4j.strategy.CacheStrategyDataSource;
 import com.asialjim.cache4j.strategy.DatabaseCacheStrategyDataSource;
@@ -57,13 +57,13 @@ public class Cache4jDemoConfiguration {
      * <p>换成本实现后：库里<b>有</b>该 namespace 就用库里的配置；
      * <b>没有</b>就回落到枚举声明的默认值。所以两者是叠加关系，不是替代。</p>
      *
-     * @param mapper    策略表的数据访问
+     * @param mapper    策略表的数据访问（MyBatis-Flex 的 Service 分层）
      * @param converter 实体与属性的映射（MapStruct 生成）
      * @return 数据源
      */
     @Bean
     @ConditionalOnMissingBean(CacheStrategyDataSource.class)
-    public CacheStrategyDataSource cacheStrategyDataSource(CacheStrategyMapper mapper,
+    public CacheStrategyDataSource cacheStrategyDataSource(CacheStrategyMapperService mapper,
                                                            CacheStrategyConverter converter) {
         return new DatabaseCacheStrategyDataSource(mapper, converter);
     }

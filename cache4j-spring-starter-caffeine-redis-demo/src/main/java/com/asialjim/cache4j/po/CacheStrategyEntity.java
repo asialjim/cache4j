@@ -16,6 +16,7 @@
 
 package com.asialjim.cache4j.po;
 
+import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
@@ -65,6 +66,7 @@ public class CacheStrategyEntity implements Serializable {
     /**
      * 策略版本号，改了配置就递增，便于回溯。
      */
+    @Column(version = true)
     private Integer version;
     /**
      * 本地策略：`NONE` / `STATIC` / `DYNAMIC`。

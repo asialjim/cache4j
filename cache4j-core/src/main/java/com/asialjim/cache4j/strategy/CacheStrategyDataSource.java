@@ -18,6 +18,7 @@ package com.asialjim.cache4j.strategy;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -64,6 +65,16 @@ public interface CacheStrategyDataSource {
      */
     void registerIfAbsent(CacheStrategyProperty property);
 
+    /**
+     * 分页查询
+     */
+    CacheStrategyPageView pageOf(int page, int size, String namespace, String description);
+
+    /**
+     * 修改
+     */
+    CacheStrategyProperty modify(CacheStrategyProperty property);
+
     //...   其他方法
 
 
@@ -80,6 +91,16 @@ public interface CacheStrategyDataSource {
         @Override
         public void registerIfAbsent(CacheStrategyProperty property) {
             log.warn("[{}]-{}-{}","Cache4jSpring装配","缓存策略注册","未提供缓存策略仓库数据源");
+        }
+
+        @Override
+        public CacheStrategyPageView pageOf(int page, int size, String namespace, String description) {
+            return new CacheStrategyPageView(1,10,0,0, List.of());
+        }
+
+        @Override
+        public CacheStrategyProperty modify(CacheStrategyProperty property) {
+            return property;
         }
 
     }

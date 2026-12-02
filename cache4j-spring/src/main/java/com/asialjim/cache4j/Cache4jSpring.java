@@ -28,7 +28,9 @@ import com.asialjim.cache4j.local.DefaultStaticLocalCache4j;
 import com.asialjim.cache4j.spring.Cache4jBlockRegister;
 import com.asialjim.cache4j.spring.Cache4jCacheManager;
 import com.asialjim.cache4j.spring.Cache4jKeyGenerator;
-import com.asialjim.cache4j.strategy.*;
+import com.asialjim.cache4j.strategy.CacheStrategyCache;
+import com.asialjim.cache4j.strategy.CacheStrategyDataSource;
+import com.asialjim.cache4j.strategy.CacheStrategyReader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
@@ -80,8 +82,8 @@ import org.springframework.context.annotation.*;
 public class Cache4jSpring {
 
     @Bean
-    public CacheStrategyReader cacheStrategyReader(
-            ObjectProvider<CacheStrategyDataSource> dataSourceProvider,
+    @Primary
+    public CacheStrategyCache cacheStrategyCache(
             ObjectProvider<StaticLocalCache4j.Provider> staticLocalCacheProviderProvider,
             ObjectProvider<DynamicLocalCache4j.Provider> dynamicLocalCacheProviderProvider,
             ObjectProvider<CentralCache4j.Provider> centralCacheProviderProvider,
@@ -96,11 +98,23 @@ public class Cache4jSpring {
                 hotKeyDetectorProvider
         );
 
-        return new CacheStrategyReader(
-                dataSourceProvider.getIfAvailable(CacheStrategyDataSource.Default.DATA_SOURCE_SUPPLIER),
+        return new CacheStrategyCache(
                 providers.staticProvider(),
                 providers.dynamicProvider(),
-                providers.centralProvider());
+                providers.centralProvider()
+        );
+    }
+
+    @Bean
+    @Primary
+    public CacheStrategyReader cacheStrategyReader(
+            ObjectProvider<CacheStrategyDataSource> dataSourceProvider,
+            CacheStrategyCache cacheStrategyCache
+    ) {
+        return new CacheStrategyReader(
+                dataSourceProvider.getIfAvailable(CacheStrategyDataSource.Default.DATA_SOURCE_SUPPLIER),
+                cacheStrategyCache
+        );
     }
 
     @Bean
@@ -132,6 +146,7 @@ public class Cache4jSpring {
     }
 
     @Bean
+    @Primary
     public KeyGenerator keyGenerator() {
         return new Cache4jKeyGenerator();
     }
