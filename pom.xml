@@ -46,7 +46,6 @@
         <module>cache4j-spring-redis</module>
         <module>cache4j-spring-starter-caffeine-redis</module>
         <module>cache4j-spring-starter-caffeine-redis-test</module>
-        <module>cache4j-spring-starter-caffeine-redis-demo</module>
     </modules>
 
     <properties>

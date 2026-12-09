@@ -205,8 +205,7 @@ cache4j-core                    门面、SPI、策略模型、Lookup、请求合
 ├── cache4j-spring              Spring Cache 适配
 │   └── cache4j-spring-redis    Spring Data Redis 适配
 └── cache4j-spring-starter-caffeine-redis     一键装配：Caffeine + Redis
-    ├── cache4j-spring-starter-caffeine-redis-test    真实 Redis 集成测试
-    └── cache4j-spring-starter-caffeine-redis-demo    可运行示例
+    └── cache4j-spring-starter-caffeine-redis-test    真实 Redis 集成测试
 ```
 
 依赖方向严格向下，`cache4j-core` 没有任何运行时第三方依赖（只有 `provided` 的 SLF4J）。
@@ -270,7 +269,7 @@ cache4j-core                    门面、SPI、策略模型、Lookup、请求合
 | [COMPARISON.md](docs/COMPARISON.md) | 与 Caffeine / Spring Cache / hotkey 方案的异同与选型建议 |
 | [TEST-REPORT.md](docs/TEST-REPORT.md) | 测试范围与实测结果 |
 
-可运行示例见 [demo 模块](cache4j-spring-starter-caffeine-redis-demo/README.md)。
+可运行示例已迁到 [demo4j](../demo4j/cache4j-demo/cache4j-spring-starter-caffeine-redis-demo/README.md)——示例依赖 MySQL / Redis / MyBatis，和库本身的生命周期无关，分开更好维护。
 
 ---
 
