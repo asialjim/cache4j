@@ -9,34 +9,6 @@
 
 ---
 
-## English TL;DR
-
-`cache4j` is a two-level cache for Java 17+: a **local** copy (Caffeine or an in-memory map) in front of a **central** copy (Redis), built to reduce the reads that reach your data source and your central cache.
-
-**How it differs from a plain two-level cache:**
-
-- **Only hot keys occupy local space.** The `DYNAMIC` policy tracks read frequency (sliding window + CMS sketch, calibrated across nodes) instead of caching everything — so a large keyspace won't blow up your heap.
-- **Versioned replicas.** Every write carries a key-level version; when it changes, the local key changes with it, so stale copies stop matching naturally instead of requiring a sweep.
-- **Request coalescing.** Concurrent misses on the same key trigger exactly one source load; the others reuse its result.
-- **Also:** negative replicas (penetration), TTL jitter (avalanche), atomic `putIfAbsent`, runtime-adjustable policies without redeploying.
-
-```xml
-<dependency>
-    <groupId>com.asialjim.cache4j</groupId>
-    <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
-    <version>1.0.0</version>
-</dependency>
-```
-
-```java
-@Cacheable(cacheNames = "user:detail", key = "#id")
-public User find(Long id) { ... }
-```
-
-> ⚠️ **The rest of this document, all Javadoc, and every log message are in Chinese.** If that's a blocker, this library probably isn't a good fit yet — a full English translation isn't planned until there's real demand.
-
----
-
 ## 它解决什么问题
 
 缓存系统里最贵的不是"读缓存"，是**回源**。
@@ -94,17 +66,40 @@ public User find(Long id) { ... }
 
 ---
 
-## 快速开始
+## 安装
 
-### Spring Boot
+**Spring Boot 项目（推荐）**——一个依赖搞定 Caffeine + Redis 的全部装配：
 
 ```xml
 <dependency>
     <groupId>com.asialjim.cache4j</groupId>
     <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.0-SNAPSHOT</version>
 </dependency>
 ```
+
+需要 Java 17+ 和 Redis 6+（用到 Lua 脚本和 `HSET` 多字段）。
+
+**不用 Spring**——只引核心模块，自己装配：
+
+```xml
+<dependency>
+    <groupId>com.asialjim.cache4j</groupId>
+    <artifactId>cache4j-local-caffeine</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+</dependency>
+<dependency>
+    <groupId>com.asialjim.cache4j</groupId>
+    <artifactId>cache4j-central-redis</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+</dependency>
+```
+
+---
+
+## 快速开始
+
+### Spring Boot
 
 声明缓存块：
 
@@ -261,13 +256,14 @@ cache4j-core                    门面、SPI、策略模型、Lookup、请求合
 
 | 文档 | 内容 |
 |---|---|
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层结构、模块依赖、一次读写的完整数据流 |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术选型、分层结构、模块依赖、一次读写的完整数据流 |
 | [LOCAL.md](docs/LOCAL.md) | 本地缓存：三策略差异、版本对账、热点判定、容器实现 |
 | [CENTRAL.md](docs/CENTRAL.md) | 中央缓存：key 布局、版本机制、Lua 脚本、条件写、请求合并 |
 | [STRATEGY.md](docs/STRATEGY.md) | 策略模型：双形态、快照、声明与仓库、版本变更与重建 |
 | [SPRING.md](docs/SPRING.md) | Spring 集成：自动装配、注解映射、`sync=true` 语义 |
 | [COMPARISON.md](docs/COMPARISON.md) | 与 Caffeine / Spring Cache / hotkey 方案的异同与选型建议 |
-| [TEST-REPORT.md](docs/TEST-REPORT.md) | 测试范围与实测结果 |
+| [DESIGN.md](docs/DESIGN.md) | 设计决策与取舍：为什么这样实现 |
+| [testing/REPORT.md](docs/testing/REPORT.md) | 测试范围与某一版的实测结果（非长期文档） |
 
 可运行示例已迁到 [demo4j](../demo4j/cache4j-demo/cache4j-spring-starter-caffeine-redis-demo/README.md)——示例依赖 MySQL / Redis / MyBatis，和库本身的生命周期无关，分开更好维护。
 
