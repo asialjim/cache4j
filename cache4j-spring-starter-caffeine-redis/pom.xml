@@ -12,12 +12,6 @@
     <artifactId>cache4j-spring-starter-caffeine-redis</artifactId>
     <name>AsialJim::Cache4j::Spring::Starter::Caffeine::Redis</name>
 
-    <properties>
-        <maven.compiler.source>25</maven.compiler.source>
-        <maven.compiler.target>25</maven.compiler.target>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>com.asialjim.cache4j</groupId>
@@ -41,11 +35,6 @@
             <version>${project.version}</version>
         </dependency>
 
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
 </project>

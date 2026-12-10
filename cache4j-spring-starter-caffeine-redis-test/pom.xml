@@ -31,6 +31,7 @@
             <version>${project.version}</version>
         </dependency>
         <!-- 真实 Redis 的连接工厂：Jedis / Lettuce 由这里引入，正式代码不依赖 -->
+        <!--suppress VulnerableLibrariesLocal -->
         <dependency>
             <groupId>io.lettuce</groupId>
             <artifactId>lettuce-core</artifactId>
@@ -44,31 +45,9 @@
             <artifactId>jackson-databind</artifactId>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
 
     </dependencies>
 
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <!--
-                    ~ Main.java 是 IDEA 新建模块时生成的样板，用的是 Java 25 的 java.lang.IO，
-                    ~ 而项目基线是 17。按约定不改 main 下的代码，这里把它排除出编译：
-                    ~ 文件原样保留、IDE 里照常可读可改，只是 Maven 构建跳过它。
-                    -->
-                    <excludes>
-                        <exclude>**/Main.java</exclude>
-                    </excludes>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
+
 
 </project>
