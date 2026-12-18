@@ -64,6 +64,15 @@
 
     <dependencyManagement>
         <dependencies>
+
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>4.2.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
             <dependency>
                 <groupId>org.slf4j</groupId>
                 <artifactId>slf4j-api</artifactId>
@@ -76,13 +85,53 @@
                 <version>${junit.version}</version>
                 <scope>test</scope>
             </dependency>
+
             <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>4.2.0</version>
-                <type>pom</type>
-                <scope>import</scope>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-core</artifactId>
+                <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-local</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-local-caffeine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-central</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-central-redis</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-spring</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-spring-redis</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.asialjim.cache4j</groupId>
+                <artifactId>cach4j-spring-starter-caffeine-redis</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+
         </dependencies>
     </dependencyManagement>
 
